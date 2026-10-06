@@ -1,0 +1,111 @@
+"""FSV-Net face-swap video detector, wrapped as a plugin.
+
+Reuses the project's `fsvnet` package, found via the FSVNET_SRC env var that the
+app's runner injects. Landmark-free: uses a checkpoint whose LMF branch is off
+(B0 or C1), because an arbitrary upload carries no 81-point landmarks.
+"""
+import os
+import sys
+
+import numpy as np
+
+N_FRAMES = 16
+UNCERTAIN_LO, UNCERTAIN_HI = 0.45, 0.55
+
+
+def _ensure_fsvnet_on_path():
+    src = os.environ.get("FSVNET_SRC")
+    if not src:
+        raise RuntimeError("FSVNET_SRC is not set; cannot import the fsvnet package")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+
+
+def _read_frames(path, want):
+    import cv2
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        raise RuntimeError("video could not be decoded (codec/corruption)")
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    frames = []
+    idxs = (np.unique(np.linspace(0, total - 1, min(want, total)).astype(int))
+            if total > 0 else range(want))
+    for i in idxs:
+        if total > 0:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
+        ok, fr = cap.read()
+        if not ok:
+            continue
+        frames.append(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+    cap.release()
+    if not frames:
+        raise RuntimeError("no frames could be decoded")
+    return np.stack(frames)
+
+
+def predict(file_path: str, weights_path: str) -> dict:
+    _ensure_fsvnet_on_path()
+    import cv2
+    import torch
+    from fsvnet import Config
+    from fsvnet.model import build_model
+    from fsvnet.dataset_frames import normalise
+    from fsvnet.faces import build_detector, crop_clip
+
+    frames = _read_frames(file_path, N_FRAMES)
+    det = build_detector("auto")
+    cropped = crop_clip(frames, det, img_size=256, margin=0.30, detect_every=8)
+    face_ratio = float(cropped.face_ratio)
+
+    blob = torch.load(weights_path, map_location="cpu", weights_only=False)
+    use_tsc = bool(blob.get("use_tsc", False))
+    use_lmf = bool(blob.get("use_lmf", False))
+    if use_lmf:
+        raise RuntimeError(
+            "this checkpoint needs the landmark (LMF) branch, which requires "
+            "81-point landmarks an arbitrary upload does not carry; "
+            "install a landmark-free checkpoint (B0 or C1) instead")
+    cfg = Config()
+    cfg.data.num_frames, cfg.data.img_size = len(cropped.frames), 224
+    cfg.model.use_tsc, cfg.model.use_lmf = use_tsc, False
+    cfg.model.pretrained = False
+    model = build_model(cfg)
+    sd = blob["state_dict"] if "state_dict" in blob else blob
+    missing, unexpected = model.load_state_dict(sd, strict=False)
+    if missing or unexpected:
+        raise RuntimeError(
+            "checkpoint does not match the built architecture "
+            f"(missing={sorted(missing)[:5]}, unexpected={sorted(unexpected)[:5]}); "
+            "refusing to report a verdict from a partially loaded model")
+    model.eval()
+
+    small = np.stack([cv2.resize(f, (224, 224), interpolation=cv2.INTER_AREA)
+                      for f in cropped.frames])
+    clip = normalise(small)[None]
+    with torch.no_grad():
+        p_fake = float(model.predict_proba(clip, lmf=None)[0, 1])
+
+    if p_fake < UNCERTAIN_LO:
+        decision, score = "REAL", 1.0 - p_fake
+    elif p_fake > UNCERTAIN_HI:
+        decision, score = "FAKE", p_fake
+    else:
+        decision, score = "UNCERTAIN", 1.0 - abs(p_fake - 0.5) * 2
+
+    channels = "spatial + frequency + SRM" + (" + temporal coherence (TSC)" if use_tsc else "")
+    caveat = ("" if face_ratio >= 0.6 else
+              f" A face was found in only {face_ratio*100:.0f}% of sampled frames, "
+              "so treat this as unreliable.")
+    explanation = (
+        f"FSV-Net analysed {len(cropped.frames)} sampled frames using {channels}. "
+        f"Estimated probability of face-swap manipulation: {p_fake:.2f}. "
+        f"Verdict: {decision} (certainty {score:.2f}).{caveat} "
+        "Trained on Celeb-DF-v2 face swaps; treat other manipulation types as untested."
+    )
+    return {
+        "decision": decision,
+        "score": round(float(score), 4),
+        "explanation": explanation,
+        "details": {"p_fake": round(p_fake, 4), "face_ratio": round(face_ratio, 3),
+                    "use_tsc": use_tsc, "frames": len(cropped.frames)},
+    }
