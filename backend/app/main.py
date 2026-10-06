@@ -1,0 +1,111 @@
+import tempfile
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from .analyze import analyze_file
+from .config import settings
+from .registry import Registry, RegistryError
+from .store import get_store
+
+app = FastAPI(title="Media Authenticity Verification")
+app.add_middleware(
+    CORSMiddleware, allow_origins=["http://localhost:3000"],
+    allow_methods=["*"], allow_headers=["*"])
+
+ERROR_STATUS = {"unsupported_type": 415, "no_model": 422, "model_failed": 500}
+
+
+def registry() -> Registry:
+    return Registry(get_store(), settings.plugins_root / "plugins")
+
+
+def require_admin(x_admin_password: str | None):
+    if x_admin_password != settings.admin_password:
+        raise HTTPException(status_code=401, detail="admin password required")
+
+
+@app.post("/api/analyze")
+async def analyze(file: UploadFile = File(...)):
+    suffix = Path(file.filename or "").suffix
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp.write(await file.read())
+        tmp_path = Path(tmp.name)
+    try:
+        result = analyze_file(tmp_path, file.filename or "", registry(),
+                              plugin_env=settings.plugin_env())
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    status = ERROR_STATUS.get(result.get("error"), 200)
+    return JSONResponse(result, status_code=status)
+
+
+@app.get("/api/models")
+def list_models():
+    return registry().installed()
+
+
+@app.post("/api/models")
+async def install_model(file: UploadFile = File(...),
+                        name: str | None = Form(default=None),
+                        x_admin_password: str | None = Header(default=None)):
+    require_admin(x_admin_password)
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
+        tmp.write(await file.read()); zpath = Path(tmp.name)
+    try:
+        entry = registry().install_zip(zpath, name=name)
+    except RegistryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        zpath.unlink(missing_ok=True)
+    return entry
+
+
+@app.put("/api/models/{model_id}")
+async def replace_model(model_id: str, file: UploadFile = File(...),
+                        x_admin_password: str | None = Header(default=None)):
+    require_admin(x_admin_password)
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tmp:
+        tmp.write(await file.read()); zpath = Path(tmp.name)
+    try:
+        return registry().update_zip(model_id, zpath)
+    except RegistryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        zpath.unlink(missing_ok=True)
+
+
+class ModelPatch(BaseModel):
+    enabled: bool | None = None
+    make_default: bool | None = None
+    name: str | None = None
+
+
+@app.patch("/api/models/{model_id}")
+def patch_model(model_id: str, body: ModelPatch,
+                x_admin_password: str | None = Header(default=None)):
+    require_admin(x_admin_password)
+    reg = registry()
+    try:
+        if body.enabled is not None:
+            reg.set_enabled(model_id, body.enabled)
+        if body.make_default:
+            reg.set_default(model_id)
+        if body.name is not None:
+            reg.rename(model_id, body.name)
+    except RegistryError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True}
+
+
+@app.delete("/api/models/{model_id}")
+def delete_model(model_id: str, x_admin_password: str | None = Header(default=None)):
+    require_admin(x_admin_password)
+    try:
+        registry().remove(model_id)
+    except RegistryError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True}
