@@ -20,6 +20,7 @@ surfaces:
    never chooses a model — the app routes by file type automatically.
 
 ### Explicit non-goals
+
 - Not a public multi-tenant deployment. Target is a **trusted, local/admin demo**
   (one presenter, one machine). Security decisions are scoped to that.
 - No rewrite of the ML. The FSV-Net inference code is wrapped, not re-authored.
@@ -47,6 +48,7 @@ architecture code and the exact pre/post-processing. So a "model" here is a
 **plugin package**: a zip the admin uploads.
 
 ### Package layout
+
 ```
 my-model.zip
 ├── manifest.json
@@ -55,11 +57,12 @@ my-model.zip
 ```
 
 ### manifest.json
+
 ```json
 {
   "name": "FSV-Net C3 — face-swap video",
   "version": "1.0",
-  "media_type": "video",            // "image" | "video" | "audio"  — routing key
+  "media_type": "video", // "image" | "video" | "audio"  — routing key
   "accepts": [".mp4", ".mov", ".avi", ".mkv", ".webm"],
   "entrypoint": "handler.py:predict",
   "weights": "weights.pt"
@@ -67,6 +70,7 @@ my-model.zip
 ```
 
 ### handler.py — fixed signature, fixed return shape
+
 ```python
 def predict(file_path: str, weights_path: str) -> dict:
     """Load architecture, preprocess the file, run inference, postprocess."""
@@ -84,6 +88,7 @@ genuinely dynamic: a brand-new audio model needs **zero backend changes** — it
 handler brings its own logic.
 
 ### Authoring a plugin after training
+
 Ship `backend/plugin_template/` with a documented `handler.py` stub and a
 `manifest.json`. Workflow after training: copy weights in, fill the
 preprocessing/inference in the stub, zip the folder, upload in the admin panel.
@@ -105,6 +110,7 @@ backend/
 ```
 
 ### Registry
+
 `registry.json` is the whole registry — no database. `registry.py` scans
 `models/plugins/*/manifest.json` for what is installed, and `registry.json`
 records which are enabled and which is the **default per media type** (the one
@@ -112,11 +118,13 @@ auto-used for routing). `ponytail:` a JSON file is the registry; add a DB only
 if model count ever makes scanning slow.
 
 ### Running a plugin — subprocess isolation
+
 Each prediction runs as `python run_plugin.py <plugin_dir> <input_file>`, which
 imports the handler, calls `predict`, and prints the result dict as JSON on
 stdout. The backend captures stdout/stderr and the exit code.
 
 Why a subprocess, not an in-process import:
+
 - One bad/crashing plugin cannot take down the API server.
 - Avoids module-name collisions between plugins' `handler.py` files.
 - Leaves room for per-plugin Python environments later.
@@ -126,27 +134,36 @@ a trusted local/admin demo. Before any public deployment this must be sandboxed
 (container / restricted subprocess). Documented, not solved here.
 
 ### Routes
-| Method | Path | Behavior |
-|---|---|---|
-| `POST` | `/api/analyze` | multipart file → detect media type → look up default plugin for that type → `run_plugin` → return result JSON. Errors return a typed message, never a fake verdict. |
-| `GET`  | `/api/models` | list installed plugins with `{id, name, media_type, enabled, is_default}` |
-| `POST` | `/api/models` | multipart zip → validate manifest → unzip into `models/plugins/<id>/` → register |
-| `PATCH`| `/api/models/{id}` | `{enabled?}`, `{make_default?}` (sets this plugin as default for its media type) |
-| `DELETE`| `/api/models/{id}` | remove plugin dir + registry entries |
+
+| Method   | Path               | Behavior                                                                                                                                                            |
+| -------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/api/analyze`     | multipart file → detect media type → look up default plugin for that type → `run_plugin` → return result JSON. Errors return a typed message, never a fake verdict. |
+| `GET`    | `/api/models`      | list installed plugins with `{id, name, media_type, enabled, is_default}`                                                                                           |
+| `POST`   | `/api/models`      | multipart zip → validate manifest → unzip into `models/plugins/<id>/` → register                                                                                    |
+| `PATCH`  | `/api/models/{id}` | `{enabled?}`, `{make_default?}` (sets this plugin as default for its media type)                                                                                    |
+| `DELETE` | `/api/models/{id}` | remove plugin dir + registry entries                                                                                                                                |
 
 ### `/api/analyze` responses
+
 - Success:
   ```json
-  { "media_type": "video", "model": "FSV-Net C3 — face-swap video",
-    "decision": "FAKE", "score": 0.87, "explanation": "…", "details": {} }
+  {
+    "media_type": "video",
+    "model": "FSV-Net C3 — face-swap video",
+    "decision": "FAKE",
+    "score": 0.87,
+    "explanation": "…",
+    "details": {}
+  }
   ```
 - No model for type: HTTP 422 `{ "error": "no_model", "media_type": "audio",
-  "message": "No audio model is installed." }`
+"message": "No audio model is installed." }`
 - Plugin failure: HTTP 500 `{ "error": "model_failed", "message": "…",
-  "stderr_tail": "…" }` (surfaced, not hidden behind a guessed verdict)
+"stderr_tail": "…" }` (surfaced, not hidden behind a guessed verdict)
 - Unsupported extension: HTTP 415 `{ "error": "unsupported_type", … }`
 
 ### Media-type detection
+
 By file extension, mapped to one of `image | video | audio`. Unknown → `unsupported_type`.
 A content/MIME sniff is deliberately not used: the extension is only a routing
 key, and the selected handler validates and decodes the real bytes (a mislabelled
@@ -170,6 +187,7 @@ frontend/app/
 ```
 
 ### Main page layout (top → bottom)
+
 1. **Header** — PESU logo left, centered title **"Media Authenticity
    Verification"**, PESU-ISFCR logo right.
 2. Subtitle: **"Please upload your file here."**
@@ -183,12 +201,14 @@ frontend/app/
 6. **Footer** copyright.
 
 ### PDF
+
 Generated **client-side** from the rendered report (print-optimized CSS via
 `window.print()`, or `jsPDF`/`html2canvas` for a file download). No backend PDF
 dependency. The PDF carries header logos, decision, score, explanation, filename,
 and timestamp.
 
 ### Admin panel (`/admin`)
+
 - Password gate: a single shared password compared against a backend env var
   (`ADMIN_PASSWORD`). `ponytail:` a gate, not real auth — adequate for the demo,
   not for public use.
@@ -217,6 +237,7 @@ and timestamp.
 
 Inherited principle from the base repo: never show a verdict the system cannot
 back. Concretely:
+
 - no model for a media type → explicit "no model" message;
 - plugin crash → "model failed" with detail, no guessed verdict;
 - low-confidence scores → surfaced as `UNCERTAIN`, decided by the handler.
@@ -241,6 +262,7 @@ back. Concretely:
 ---
 
 ## 9. Assets & inputs still needed from Taha
+
 - `pesu.png` and `pesu-isfcr.png` logo files (placeholders used until provided).
 - The trained **audio model** (weights + how it preprocesses audio) to wire the
   audio handler.
@@ -248,6 +270,7 @@ back. Concretely:
 ---
 
 ## 10. Open/deferred (scoped out for the demo)
+
 - Public-grade security for plugin execution (sandboxing).
 - Real admin authentication.
 - Multi-model-per-type ensembling (routing uses a single default per type).
@@ -281,6 +304,7 @@ Supersedes §4 (registry) and parts of §5 where they conflict.
   other — it is not special-cased.
 
 ### `models` table (Postgres)
+
 ```sql
 create table models (
   id text primary key,
