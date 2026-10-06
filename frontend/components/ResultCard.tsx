@@ -1,5 +1,6 @@
 "use client";
 import type { AnalyzeSuccess } from "@/lib/api";
+import { downloadReportPdf } from "@/lib/pdf";
 
 const COLOR: Record<string, string> = {
   FAKE: "border-red-500 bg-red-50 text-red-700",
@@ -9,6 +10,7 @@ const COLOR: Record<string, string> = {
 
 export default function ResultCard({
   result,
+  fileName,
 }: {
   result: AnalyzeSuccess;
   fileName?: string;
@@ -46,6 +48,16 @@ export default function ResultCard({
           {result.explanation}
         </p>
       </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          void downloadReportPdf(result, fileName ?? "file");
+        }}
+        className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+      >
+        Download PDF
+      </button>
     </div>
   );
 }
