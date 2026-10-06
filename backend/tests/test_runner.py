@@ -47,3 +47,16 @@ def test_timeout_becomes_PluginRunError(tmp_path):
     with pytest.raises(PluginRunError) as ei:
         run_plugin(tmp_path / "p", tmp_path / "any.png", timeout=2)
     assert "time limit" in str(ei.value)
+
+
+def test_handler_stdout_noise_does_not_corrupt_result(tmp_path):
+    # a plugin's libraries may print to stdout; the JSON channel must survive it
+    _make_plugin(tmp_path / "p", (
+        "import sys\n"
+        "print('loading model weights...')\n"
+        "def predict(file_path, weights_path):\n"
+        "    print('[info] chatty library on stdout')\n"
+        "    sys.stdout.write('more noise\\n')\n"
+        "    return {'decision':'REAL','score':0.4,'explanation':'e','details':{}}\n"))
+    out = run_plugin(tmp_path / "p", tmp_path / "any.png")
+    assert out["decision"] == "REAL" and out["score"] == 0.4

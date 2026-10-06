@@ -1,5 +1,6 @@
 """Subprocess entry. Usage: python -m app.run_plugin <plugin_dir> <input_file>
 Prints the handler result dict as JSON on stdout. All logs go to stderr."""
+import contextlib
 import importlib.util
 import json
 import sys
@@ -20,8 +21,9 @@ def _load_predict(plugin_dir: Path):
 def main() -> int:
     plugin_dir = Path(sys.argv[1])
     input_file = Path(sys.argv[2])
-    predict, weights = _load_predict(plugin_dir)
-    result = predict(str(input_file), str(weights))
+    with contextlib.redirect_stdout(sys.stderr):
+        predict, weights = _load_predict(plugin_dir)
+        result = predict(str(input_file), str(weights))
     sys.stdout.write(json.dumps(result))
     return 0
 
