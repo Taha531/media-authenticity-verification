@@ -1,0 +1,9 @@
+{
+  "name": "My Model (rename me)",
+  "version": "1.0",
+  "media_type": "image",
+  "accepts": [".jpg", ".jpeg", ".png", ".webp"],
+  "entrypoint": "handler.py:predict",
+  "weights": "weights.bin",
+  "requirements": []
+}
