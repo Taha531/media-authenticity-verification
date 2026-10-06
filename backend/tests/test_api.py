@@ -40,6 +40,16 @@ def test_analyze_no_model(client):
     assert r.status_code == 422 and r.json()["error"] == "no_model"
 
 
+def test_unexpected_error_returns_typed_body(client, monkeypatch):
+    def boom(*a, **kw):
+        raise RuntimeError("inner explosion")
+    monkeypatch.setattr("app.main.analyze_file", boom)
+    r = client.post("/api/analyze", files={"file": ("a.png", b"\x89PNG", "image/png")})
+    assert r.status_code == 500
+    body = r.json()
+    assert body["error"] == "model_failed" and "inner explosion" in body["message"]
+
+
 def test_create_named_then_rename_and_replace(client, make_zip):
     z = make_zip(name="orig", media_type="image", accepts=[".png"])
     with open(z, "rb") as f:

@@ -147,8 +147,10 @@ a trusted local/admin demo. Before any public deployment this must be sandboxed
 - Unsupported extension: HTTP 415 `{ "error": "unsupported_type", … }`
 
 ### Media-type detection
-By file extension, cross-checked against a MIME sniff. Maps to one of
-`image | video | audio`. Unknown → `unsupported_type`.
+By file extension, mapped to one of `image | video | audio`. Unknown → `unsupported_type`.
+A content/MIME sniff is deliberately not used: the extension is only a routing
+key, and the selected handler validates and decodes the real bytes (a mislabelled
+file fails there, honestly, rather than being guessed at twice).
 
 ---
 

@@ -1,4 +1,4 @@
-import json, zipfile
+import json
 from pathlib import Path
 import pytest
 from app.runner import run_plugin, PluginRunError
@@ -37,3 +37,13 @@ def test_bad_return_shape_rejected(tmp_path):
         "    return {'decision':'MAYBE','score':2,'explanation':'e','details':{}}\n"))
     with pytest.raises(PluginRunError):
         run_plugin(tmp_path / "p", tmp_path / "any.png")
+
+
+def test_timeout_becomes_PluginRunError(tmp_path):
+    _make_plugin(tmp_path / "p", (
+        "import time\n"
+        "def predict(file_path, weights_path):\n"
+        "    time.sleep(30)\n"))
+    with pytest.raises(PluginRunError) as ei:
+        run_plugin(tmp_path / "p", tmp_path / "any.png", timeout=2)
+    assert "time limit" in str(ei.value)

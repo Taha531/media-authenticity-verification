@@ -36,9 +36,12 @@ def run_plugin(plugin_dir: Path, input_path: Path,
     env["PYTHONPATH"] = str(backend_root) + os.pathsep + env.get("PYTHONPATH", "")
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
-    proc = subprocess.run(
-        [sys.executable, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
-        cwd=str(backend_root), env=env, capture_output=True, text=True, timeout=timeout)
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
+            cwd=str(backend_root), env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise PluginRunError(f"plugin exceeded the {timeout}s time limit")
     if proc.returncode != 0:
         tail = (proc.stderr or "").strip()[-2000:]
         raise PluginRunError("plugin failed", tail)

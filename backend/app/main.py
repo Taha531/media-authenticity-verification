@@ -37,6 +37,9 @@ async def analyze(file: UploadFile = File(...)):
     try:
         result = analyze_file(tmp_path, file.filename or "", registry(),
                               plugin_env=settings.plugin_env())
+    except Exception as e:                      # never leak a traceback to the UI
+        result = {"error": "model_failed",
+                  "message": f"analysis failed: {type(e).__name__}: {e}"}
     finally:
         tmp_path.unlink(missing_ok=True)
     status = ERROR_STATUS.get(result.get("error"), 200)
