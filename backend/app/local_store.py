@@ -11,10 +11,10 @@ class LocalStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def _load(self) -> dict:
-        return json.loads(self.path.read_text()) if self.path.exists() else {"rows": {}}
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {"rows": {}}
 
     def _save(self, data: dict) -> None:
-        self.path.write_text(json.dumps(data, indent=2))
+        self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def list_rows(self) -> list[ModelRow]:
         return [ModelRow(**r) for r in self._load()["rows"].values()]

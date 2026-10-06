@@ -34,7 +34,7 @@ class Registry:
         if not mf.exists():
             raise RegistryError("manifest.json missing at zip root")
         try:
-            m = json.loads(mf.read_text())
+            m = json.loads(mf.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
             raise RegistryError(f"manifest.json is not valid JSON: {e}")
         missing = REQUIRED_FIELDS - m.keys()

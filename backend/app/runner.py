@@ -34,12 +34,14 @@ def run_plugin(plugin_dir: Path, input_path: Path,
     backend_root = Path(__file__).resolve().parents[1]   # ROOT/backend
     env = os.environ.copy()
     env["PYTHONPATH"] = str(backend_root) + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONIOENCODING"] = "utf-8"   # so the child's stdout/stderr match our decoding
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
     try:
         proc = subprocess.run(
             [sys.executable, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
-            cwd=str(backend_root), env=env, capture_output=True, text=True, timeout=timeout)
+            cwd=str(backend_root), env=env, capture_output=True,
+            encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         raise PluginRunError(f"plugin exceeded the {timeout}s time limit")
     if proc.returncode != 0:

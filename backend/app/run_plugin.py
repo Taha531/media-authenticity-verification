@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _load_predict(plugin_dir: Path):
-    manifest = json.loads((plugin_dir / "manifest.json").read_text())
+    manifest = json.loads((plugin_dir / "manifest.json").read_text(encoding="utf-8"))
     entry_file, func = manifest["entrypoint"].split(":")
     spec = importlib.util.spec_from_file_location("plugin_handler",
                                                   plugin_dir / entry_file)
