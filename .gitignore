@@ -1,0 +1,17 @@
+# vendored upstream repo (has its own git history; reused in place)
+/Deepfake-Detection/
+# python
+__pycache__/
+*.pyc
+.venv/
+backend/.env
+backend/models/plugins/*/
+backend/models/registry.json
+# node / next
+frontend/node_modules/
+frontend/.next/
+# sdd scratch
+.superpowers/
+# os
+.DS_Store
+Thumbs.db
