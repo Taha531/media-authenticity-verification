@@ -29,3 +29,80 @@ export async function analyze(file: File): Promise<AnalyzeResult> {
   });
   return res.json();
 }
+
+export type ModelInfo = {
+  id: string;
+  name: string;
+  media_type: string;
+  accepts: string[];
+  enabled: boolean;
+  is_default: boolean;
+};
+
+/** Turn a failed admin response into a message worth showing. Never returns normally. */
+async function adminFail(r: Response, fallback: string): Promise<never> {
+  if (r.status === 401) throw new Error("Wrong admin password.");
+  let detail = "";
+  try {
+    detail = (await r.json())?.detail ?? "";
+  } catch {
+    /* non-JSON body */
+  }
+  throw new Error(detail || `${fallback} (HTTP ${r.status})`);
+}
+
+export async function listModels(): Promise<ModelInfo[]> {
+  const r = await fetch(`${API_BASE}/api/models`);
+  if (!r.ok) throw new Error(`Could not load models (HTTP ${r.status})`);
+  return r.json();
+}
+export async function uploadModel(file: File, name: string, pw: string) {
+  const fd = new FormData();
+  fd.append("file", file);
+  if (name) fd.append("name", name);
+  const r = await fetch(`${API_BASE}/api/models`, {
+    method: "POST",
+    body: fd,
+    headers: { "X-Admin-Password": pw },
+  });
+  if (!r.ok) return adminFail(r, "upload failed");
+  return r.json();
+}
+export async function replaceModel(id: string, file: File, pw: string) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const r = await fetch(`${API_BASE}/api/models/${id}`, {
+    method: "PUT",
+    body: fd,
+    headers: { "X-Admin-Password": pw },
+  });
+  if (!r.ok) return adminFail(r, "replace failed");
+  return r.json();
+}
+export async function renameModel(id: string, name: string, pw: string) {
+  const r = await fetch(`${API_BASE}/api/models/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Admin-Password": pw },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) await adminFail(r, "rename failed");
+}
+export async function patchModel(
+  id: string,
+  body: { enabled?: boolean; make_default?: boolean },
+  pw: string,
+) {
+  const r = await fetch(`${API_BASE}/api/models/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Admin-Password": pw },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) await adminFail(r, "update failed");
+}
+export async function deleteModel(id: string, pw: string) {
+  const r = await fetch(`${API_BASE}/api/models/${id}`, {
+    method: "DELETE",
+    headers: { "X-Admin-Password": pw },
+  });
+  if (!r.ok) await adminFail(r, "delete failed");
+}
