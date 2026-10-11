@@ -8,6 +8,7 @@ import ResultHeader from "@/components/analyze/ResultHeader";
 import ErrorCard from "@/components/analyze/ErrorCard";
 import { analyze, isError, type AnalyzeResult } from "@/lib/api";
 import { takePendingFile } from "@/lib/pendingUpload";
+import ResultTabs from "@/components/result/ResultTabs";
 
 const ERROR_TITLE: Record<string, string> = {
   unsupported_type: "Unsupported file type",
@@ -76,7 +77,7 @@ export default function AnalyzePage() {
         ) : (
           <>
             <ResultHeader result={result} fileName={file?.name ?? "file"} elapsedMs={elapsed} onReset={reset} />
-            {/* Task 8 adds <ResultTabs result={result} /> here */}
+            <ResultTabs result={result} />
           </>
         ))}
       </div>
