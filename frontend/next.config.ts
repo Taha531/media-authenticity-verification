@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     proxyTimeout: 600_000, // video analysis on CPU can exceed the 30 s default
+    proxyClientMaxBodySize: "500mb", // default 10 MB silently truncates video uploads
   },
 };
 

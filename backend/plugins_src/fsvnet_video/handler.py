@@ -26,8 +26,8 @@ def _ensure_fsvnet_on_path():
         sys.path.insert(0, src)
 
 
-def _read_frames(path, want):
-    """Returns (frames (T,H,W,3) RGB uint8, times list[float | None])."""
+def _read_frames_cv2(path, want):
+    """OpenCV fallback: seeks frame by frame (slow on long high-resolution video)."""
     import cv2
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
@@ -50,6 +50,62 @@ def _read_frames(path, want):
     cap.release()
     if not frames:
         raise RuntimeError("no frames could be decoded")
+    return np.stack(frames), times
+
+
+def _ffmpeg_exe():
+    import shutil
+    exe = os.environ.get("FFMPEG") or shutil.which("ffmpeg")
+    if not exe and os.path.exists("C:/ffmpeg/bin/ffmpeg.exe"):  # this laptop's install
+        exe = "C:/ffmpeg/bin/ffmpeg.exe"
+    return exe
+
+
+def _read_frames(path, want):
+    """Returns (frames (T,H,W,3) RGB uint8, times list[float | None]).
+
+    Same evenly spaced frame indices as before, but each frame is pulled by ffmpeg with
+    a fast input seek, a few in parallel: seconds instead of minutes on long 1440p/60fps
+    clips, where OpenCV re-decodes from the start for every seek. Falls back to OpenCV
+    when ffmpeg is missing or the container reports no frame count / fps."""
+    import cv2
+    exe = _ffmpeg_exe()
+    cap = cv2.VideoCapture(path)
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    cap.release()
+    if not exe or total <= 0 or fps <= 0:
+        return _read_frames_cv2(path, want)
+
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    idxs = np.unique(np.linspace(0, total - 1, min(want, total)).astype(int))
+    n_want = len(idxs)
+    done = [0]
+
+    def decode_at(t):
+        cmd = [exe, "-v", "error", "-ss", f"{max(t, 0.0):.3f}", "-i", path,
+               "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"]
+        out = subprocess.run(cmd, capture_output=True, timeout=120).stdout
+        return cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR) if out else None
+
+    def grab(i):
+        img = decode_at(int(i) / fps)
+        if img is None:                  # the last index can sit past the stream's end
+            img = decode_at(int(i) / fps - 0.5)
+        done[0] += 1
+        _progress(0.02 + 0.45 * done[0] / n_want, f"Decoded frame {done[0]} of {n_want}")
+        return i, img
+
+    _progress(0.02, f"Decoding {n_want} frames with ffmpeg")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        got = list(pool.map(grab, idxs))
+    frames = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for _, img in got if img is not None]
+    times = [round(int(i) / fps, 3) for i, img in got if img is not None]
+    if not frames:
+        return _read_frames_cv2(path, want)        # ffmpeg could not read it; try OpenCV
+    if len({f.shape for f in frames}) != 1:
+        raise RuntimeError("decoded frames have inconsistent sizes")
     return np.stack(frames), times
 
 
