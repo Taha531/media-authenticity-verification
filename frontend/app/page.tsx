@@ -26,7 +26,7 @@ export default function Home() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="container-page space-y-6 py-10">
       <p className="text-center text-slate-600">
         Please upload your file here.
       </p>

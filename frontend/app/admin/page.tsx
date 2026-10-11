@@ -22,7 +22,7 @@ export default function Admin() {
     setModels(await listModels());
   }
   useEffect(() => {
-    if (authed) refresh();
+    if (authed) listModels().then(setModels).catch((e: Error) => setMsg(e.message));
   }, [authed]);
 
   async function act(fn: () => Promise<unknown>) {
@@ -37,7 +37,7 @@ export default function Admin() {
 
   if (!authed) {
     return (
-      <div className="mx-auto max-w-sm space-y-3">
+      <div className="container-page max-w-sm space-y-3 py-10">
         <h2 className="text-lg font-semibold">Admin</h2>
         <input
           type="password"
@@ -57,7 +57,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="container-page space-y-6 py-10">
       <h2 className="text-lg font-semibold">Model administration</h2>
       {msg && <p className="text-red-600">{msg}</p>}
       <ModelTable
