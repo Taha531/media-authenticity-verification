@@ -26,6 +26,8 @@ class Settings:
         self.admin_password = os.environ.get("ADMIN_PASSWORD", "changeme")
         self._fsvnet_src = os.environ.get("FSVNET_SRC", "")
         self._fsvnet_ckpts = os.environ.get("FSVNET_CHECKPOINTS", "")
+        self.results_dir = (BACKEND_ROOT / os.environ.get(
+            "FSVNET_RESULTS", "../Deepfake-Detection/results")).resolve()
         self.supabase_url = os.environ.get("SUPABASE_URL", "")
         self.supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 
@@ -35,6 +37,7 @@ class Settings:
             env["FSVNET_SRC"] = str((BACKEND_ROOT / self._fsvnet_src).resolve())
         if self._fsvnet_ckpts:
             env["FSVNET_CHECKPOINTS"] = str((BACKEND_ROOT / self._fsvnet_ckpts).resolve())
+        env["FSVNET_RESULTS"] = str(self.results_dir)
         return env
 
 

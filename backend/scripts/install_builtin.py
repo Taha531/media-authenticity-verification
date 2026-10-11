@@ -16,7 +16,7 @@ CKPTS = (BACKEND / os.environ.get("FSVNET_CHECKPOINTS",
          "../Deepfake-Detection/models/checkpoints")).resolve()
 
 
-def build_and_install(src_name: str, checkpoint: str):
+def build_and_install(src_name: str, checkpoint: str, replace_id: str | None = None):
     src = BACKEND / "plugins_src" / src_name
     ckpt = CKPTS / checkpoint
     if not ckpt.exists():
@@ -32,10 +32,13 @@ def build_and_install(src_name: str, checkpoint: str):
         for p in staging.iterdir():
             z.write(p, p.name)
     shutil.rmtree(staging)
-    entry = Registry(get_store(), settings.plugins_root / "plugins").install_zip(zpath)
+    reg = Registry(get_store(), settings.plugins_root / "plugins")
+    entry = reg.update_zip(replace_id, zpath) if replace_id else reg.install_zip(zpath)
     zpath.unlink(missing_ok=True)
     print(f"installed {entry['id']} ({entry['media_type']})")
 
 
 if __name__ == "__main__":
-    build_and_install("fsvnet_video", "fsvnet_dfe_C1.pt")
+    # --replace MODEL_ID swaps the files of an already-installed model in place
+    replace = sys.argv[sys.argv.index("--replace") + 1] if "--replace" in sys.argv else None
+    build_and_install("fsvnet_video", "fsvnet_dfe_C1.pt", replace_id=replace)

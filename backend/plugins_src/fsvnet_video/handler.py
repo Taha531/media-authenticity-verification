@@ -22,12 +22,14 @@ def _ensure_fsvnet_on_path():
 
 
 def _read_frames(path, want):
+    """Returns (frames (T,H,W,3) RGB uint8, times list[float | None])."""
     import cv2
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise RuntimeError("video could not be decoded (codec/corruption)")
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    frames = []
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    frames, times = [], []
     idxs = (np.unique(np.linspace(0, total - 1, min(want, total)).astype(int))
             if total > 0 else range(want))
     for i in idxs:
@@ -37,10 +39,46 @@ def _read_frames(path, want):
         if not ok:
             continue
         frames.append(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+        times.append(round(int(i) / fps, 3) if (total > 0 and fps > 0) else None)
     cap.release()
     if not frames:
         raise RuntimeError("no frames could be decoded")
-    return np.stack(frames)
+    return np.stack(frames), times
+
+
+def _verdict(p_fake):
+    """(decision, score). UNCERTAIN reports max(p, 1-p): a near coin-flip stays near 0.5."""
+    if p_fake < UNCERTAIN_LO:
+        return "REAL", 1.0 - p_fake
+    if p_fake > UNCERTAIN_HI:
+        return "FAKE", p_fake
+    return "UNCERTAIN", max(p_fake, 1.0 - p_fake)
+
+
+def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
+    """(panels, errors). Each piece is independent; a failure is reported, never raised."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fsv_evidence as ev
+
+    panels, errors, items = [], [], []
+    try:
+        cams = ev.gradcam(model, clip)
+        panels.append(ev.frames_panel(small, cams, times))
+    except Exception as e:
+        errors.append(f"Grad-CAM unavailable: {type(e).__name__}: {e}")
+    try:
+        reference = ev.load_reference(os.environ.get("FSVNET_RESULTS", ""))
+        tsc, items, note = ev.tsc_panels(crops256, reference)
+        panels.extend(tsc)
+        if note:
+            errors.append(note)
+    except Exception as e:
+        errors.append(f"TSC evidence unavailable: {type(e).__name__}: {e}")
+    try:
+        panels.append(ev.explanation_panel(decision, p_fake, use_tsc, items))
+    except Exception as e:
+        errors.append(f"Explanation unavailable: {type(e).__name__}: {e}")
+    return panels, errors
 
 
 def predict(file_path: str, weights_path: str) -> dict:
@@ -52,7 +90,7 @@ def predict(file_path: str, weights_path: str) -> dict:
     from fsvnet.dataset_frames import normalise
     from fsvnet.faces import build_detector, crop_clip
 
-    frames = _read_frames(file_path, N_FRAMES)
+    frames, times = _read_frames(file_path, N_FRAMES)
     det = build_detector("auto")
     cropped = crop_clip(frames, det, img_size=256, margin=0.30, detect_every=8)
     face_ratio = float(cropped.face_ratio)
@@ -85,27 +123,33 @@ def predict(file_path: str, weights_path: str) -> dict:
     with torch.no_grad():
         p_fake = float(model.predict_proba(clip, lmf=None)[0, 1])
 
-    if p_fake < UNCERTAIN_LO:
-        decision, score = "REAL", 1.0 - p_fake
-    elif p_fake > UNCERTAIN_HI:
-        decision, score = "FAKE", p_fake
-    else:
-        decision, score = "UNCERTAIN", 1.0 - abs(p_fake - 0.5) * 2
+    decision, score = _verdict(p_fake)
 
     channels = "spatial + frequency + SRM" + (" + temporal coherence (TSC)" if use_tsc else "")
     caveat = ("" if face_ratio >= 0.6 else
               f" A face was found in only {face_ratio*100:.0f}% of sampled frames, "
               "so treat this as unreliable.")
+    verdict_txt = (f"Verdict: {decision}: the probability sits inside the undecided band "
+                   f"({UNCERTAIN_LO:.2f}–{UNCERTAIN_HI:.2f}), so no side is claimed."
+                   if decision == "UNCERTAIN" else
+                   f"Verdict: {decision} (certainty {score:.2f}).")
     explanation = (
         f"FSV-Net analysed {len(cropped.frames)} sampled frames using {channels}. "
         f"Estimated probability of face-swap manipulation: {p_fake:.2f}. "
-        f"Verdict: {decision} (certainty {score:.2f}).{caveat} "
+        f"{verdict_txt}{caveat} "
         "Trained on Celeb-DF-v2 face swaps; treat other manipulation types as untested."
     )
+    details = {"p_fake": round(p_fake, 4), "face_ratio": round(face_ratio, 3),
+               "use_tsc": use_tsc, "frames": len(cropped.frames),
+               "uncertain_band": [UNCERTAIN_LO, UNCERTAIN_HI]}
+    if os.environ.get("FSV_EVIDENCE", "1") != "0":
+        panels, errors = _evidence(model, clip, small, cropped.frames, times,
+                                   decision, p_fake, use_tsc)
+        details["panels"] = panels
+        details["evidence_errors"] = errors
     return {
         "decision": decision,
         "score": round(float(score), 4),
         "explanation": explanation,
-        "details": {"p_fake": round(p_fake, 4), "face_ratio": round(face_ratio, 3),
-                    "use_tsc": use_tsc, "frames": len(cropped.frames)},
+        "details": details,
     }
