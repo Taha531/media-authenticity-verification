@@ -6,8 +6,8 @@ import { gaugeValue, thresholdMarks, VERDICT_STYLE } from "@/lib/result";
 import Gauge from "@/components/ui/Gauge";
 
 export default function ResultHeader({
-  result, file, fileName, elapsedMs, onReset,
-}: { result: AnalyzeSuccess; file: File | null; fileName: string; elapsedMs: number; onReset: () => void }) {
+  result, file, fileName, elapsedMs, aiText, onReset,
+}: { result: AnalyzeSuccess; file: File | null; fileName: string; elapsedMs: number; aiText?: string; onReset: () => void }) {
   const style = VERDICT_STYLE[result.decision];
   const g = gaugeValue(result);
   const frames = result.details?.frames;
@@ -42,7 +42,7 @@ export default function ResultHeader({
           <div><dt className="inline">Time taken: </dt><dd className="num inline text-ink">{(elapsedMs / 1000).toFixed(1)} s</dd></div>
         </dl>
         <div className="flex flex-wrap gap-3 pt-1">
-          <button type="button" className="btn-primary focus-ring" onClick={() => void downloadReportPdf(result, fileName, elapsedMs, file)}>
+          <button type="button" className="btn-primary focus-ring" onClick={() => void downloadReportPdf(result, fileName, elapsedMs, file, aiText)}>
             Download PDF report
           </button>
           <button type="button" className="btn-ghost focus-ring" onClick={onReset}>Analyze another</button>

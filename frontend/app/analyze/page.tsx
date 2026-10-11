@@ -6,7 +6,8 @@ import FilePreview from "@/components/analyze/FilePreview";
 import StepTracker from "@/components/analyze/StepTracker";
 import ResultHeader from "@/components/analyze/ResultHeader";
 import ErrorCard from "@/components/analyze/ErrorCard";
-import { analyze, isError, type AnalyzeResult } from "@/lib/api";
+import { analyze, explainAI, isError, type AIState, type AnalyzeResult } from "@/lib/api";
+import AIExplanation from "@/components/analyze/AIExplanation";
 import { takePendingFile } from "@/lib/pendingUpload";
 import ResultTabs from "@/components/result/ResultTabs";
 
@@ -23,12 +24,16 @@ export default function AnalyzePage() {
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [finishing, setFinishing] = useState(false);
+  const [ai, setAi] = useState<AIState>({ status: "idle" });
+  const runId = useRef(0);            // ignores an AI reply that arrives after a newer run
   const started = useRef(false);
 
   async function run(f: File) {
     if (busy) return;                 // one analysis at a time
     setFile(f);
     setResult(null);
+    setAi({ status: "idle" });
+    const id = ++runId.current;
     setBusy(true);
     const t0 = performance.now();
     let res: AnalyzeResult;
@@ -43,6 +48,12 @@ export default function AnalyzePage() {
     setFinishing(false);
     setBusy(false);
     setResult(res);
+    if (!isError(res)) {
+      setAi({ status: "loading" });
+      explainAI(res)
+        .then((r) => { if (runId.current === id) setAi({ status: "ok", ...r }); })
+        .catch((e: Error) => { if (runId.current === id) setAi({ status: "error", message: e.message }); });
+    }
   }
 
   useEffect(() => {
@@ -56,6 +67,8 @@ export default function AnalyzePage() {
   }, []);
 
   function reset() {
+    runId.current++;
+    setAi({ status: "idle" });
     setFile(null);
     setResult(null);
   }
@@ -81,7 +94,9 @@ export default function AnalyzePage() {
           <ErrorCard title={ERROR_TITLE[result.error] ?? "No verdict"} message={result.message} onReset={reset} />
         ) : (
           <>
-            <ResultHeader result={result} file={file} fileName={file?.name ?? "file"} elapsedMs={elapsed} onReset={reset} />
+            <ResultHeader result={result} file={file} fileName={file?.name ?? "file"} elapsedMs={elapsed}
+              aiText={ai.status === "ok" ? ai.text : undefined} onReset={reset} />
+            <AIExplanation state={ai} />
             <ResultTabs result={result} />
           </>
         ))}

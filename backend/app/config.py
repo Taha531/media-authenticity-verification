@@ -33,6 +33,11 @@ class Settings:
         # comma-separated site origins allowed to call the API (add the Vercel URL here)
         self.allowed_origins = [o.strip() for o in os.environ.get(
             "ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+        # any OpenAI-compatible chat API; default is Gemini's
+        self.llm_base_url = os.environ.get(
+            "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+        self.llm_api_key = os.environ.get("LLM_API_KEY", "")
+        self.llm_model = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
 
     def plugin_env(self) -> dict:
         env = {}

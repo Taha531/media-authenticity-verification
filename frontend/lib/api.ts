@@ -150,3 +150,25 @@ export async function putSettings(text: string, pw: string): Promise<{ watermark
   if (!r.ok) return adminFail(r, "save failed");
   return r.json();
 }
+
+export type AIState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ok"; text: string; model: string }
+  | { status: "error"; message: string };
+
+/** Plain-language summary from the backend's LLM. Heavy panels (images, maps) are not sent. */
+export async function explainAI(result: AnalyzeSuccess): Promise<{ text: string; model: string }> {
+  const d = result.details ?? {};
+  const panels = Array.isArray(d.panels)
+    ? (d.panels as { type?: string }[]).filter((p) => p?.type === "measurements")
+    : undefined;
+  const r = await fetch(`${API_BASE}/api/explain`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ result: { ...result, details: { ...d, panels } } }),
+  });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(body?.message ?? `AI explanation failed (HTTP ${r.status})`);
+  return body;
+}

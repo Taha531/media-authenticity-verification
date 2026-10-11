@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
+from .ai_explain import AIUnavailable, explain
 from .analyze import analyze_file
 from .app_settings import MAX_WATERMARK, load_settings, save_settings
 from .research import figure_path, load_research
@@ -156,3 +157,21 @@ def get_settings():
 def put_settings(body: SettingsBody, x_admin_password: str | None = Header(default=None)):
     require_admin(x_admin_password)
     return save_settings(_settings_path(), body.watermark_text)
+
+
+class ExplainBody(BaseModel):
+    result: dict
+
+
+@app.post("/api/explain")
+def ai_explain(body: ExplainBody):
+    """Plain-language summary of an analysis result. Optional: the UI copes with errors."""
+    try:
+        return explain(body.result)
+    except AIUnavailable as e:
+        return JSONResponse({"error": "ai_unavailable", "message": str(e)}, status_code=503)
+    except Exception as e:                      # provider down, quota, bad key: no details leaked
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        return JSONResponse({"error": "ai_failed",
+                             "message": f"The AI provider did not answer ({status or type(e).__name__})."},
+                            status_code=502)

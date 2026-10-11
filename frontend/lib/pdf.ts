@@ -115,7 +115,7 @@ async function fileToJpeg(file: File, maxSide = 1400) {
 }
 
 export async function downloadReportPdf(
-  result: AnalyzeSuccess, fileName: string, elapsedMs?: number, file?: File | null,
+  result: AnalyzeSuccess, fileName: string, elapsedMs?: number, file?: File | null, aiText?: string,
 ) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const [wm, pes, isfcr] = await Promise.all([
@@ -205,6 +205,14 @@ export async function downloadReportPdf(
 
   heading("Explanation");
   para(result.explanation);
+
+  if (aiText) {
+    heading("What this result means (AI-generated summary)");
+    for (const p of aiText.split(/\n\s*\n/)) { para(p); y += 4; }
+    doc.setTextColor(110);
+    para("Written by an AI from the measurements above. It may contain mistakes; the measurements are the evidence.", 8.5);
+    doc.setTextColor(0);
+  }
 
   const meas = findPanel(d, "measurements");
   const anomalies = meas?.items.filter(isAnomalous) ?? [];
