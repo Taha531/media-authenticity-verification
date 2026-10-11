@@ -20,9 +20,10 @@ export function isError(r: AnalyzeResult): r is AnalyzeError {
   return (r as AnalyzeError).error !== undefined;
 }
 
-export async function analyze(file: File): Promise<AnalyzeResult> {
+export async function analyze(file: File, jobId?: string): Promise<AnalyzeResult> {
   const fd = new FormData();
   fd.append("file", file);
+  if (jobId) fd.append("job_id", jobId);
   const res = await fetch(`${API_BASE}/api/analyze`, {
     method: "POST",
     body: fd,
@@ -171,4 +172,17 @@ export async function explainAI(result: AnalyzeSuccess): Promise<{ text: string;
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Error(body?.message ?? `AI explanation failed (HTTP ${r.status})`);
   return body;
+}
+
+export type Progress = {
+  fraction: number | null;
+  done: boolean;
+  elapsed: number;
+  lines: { t: number; msg: string }[];
+};
+
+/** Live progress of a running analysis; null until the server has registered the job. */
+export async function getProgress(jobId: string): Promise<Progress | null> {
+  const r = await fetch(`${API_BASE}/api/progress/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+  return r.ok ? r.json() : null;
 }

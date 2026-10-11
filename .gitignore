@@ -24,3 +24,4 @@ backend/models/*.zip
 # tool crash logs
 .reticle/
 .reticle-setup-crash.log
+backend/logs/

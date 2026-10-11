@@ -1,10 +1,16 @@
+import logging
+import re
 import tempfile
+import threading
+import time
+import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from .ai_explain import AIUnavailable, explain
 from .analyze import analyze_file
@@ -31,22 +37,85 @@ def require_admin(x_admin_password: str | None):
         raise HTTPException(status_code=401, detail="admin password required")
 
 
+# --- analysis progress + log ------------------------------------------------
+# Each analysis gets a job id (sent by the browser, or generated). Plugin progress
+# lines are timestamped into JOBS for GET /api/progress/{id} and written to
+# backend/logs/analysis.log and the console.
+LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
+log = logging.getLogger("analysis")
+if not log.handlers:
+    LOG_DIR.mkdir(exist_ok=True)
+    fmt = logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S")
+    for h in (logging.FileHandler(LOG_DIR / "analysis.log", encoding="utf-8"), logging.StreamHandler()):
+        h.setFormatter(fmt)
+        log.addHandler(h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+JOBS: dict[str, dict] = {}
+JOBS_LOCK = threading.Lock()
+JOB_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+MAX_JOBS = 50
+
+
+def _job_start(job_id: str, filename: str) -> None:
+    with JOBS_LOCK:
+        while len(JOBS) >= MAX_JOBS:
+            JOBS.pop(next(iter(JOBS)))          # drop the oldest
+        JOBS[job_id] = {"t0": time.time(), "fraction": None, "lines": [], "done": False}
+    log.info("[%s] start: %s", job_id[:8], filename)
+
+
+def _job_progress(job_id: str, fraction, message: str) -> None:
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None:
+            return
+        elapsed = time.time() - job["t0"]
+        job["lines"].append({"t": round(elapsed, 1), "msg": message})
+        if fraction is not None:
+            job["fraction"] = fraction
+    log.info("[%s] %7.1fs  %s", job_id[:8], elapsed, message)
+
+
 @app.post("/api/analyze")
-async def analyze(file: UploadFile = File(...)):
+async def analyze(file: UploadFile = File(...), job_id: str | None = Form(default=None)):
+    if not job_id or not JOB_ID.match(job_id):
+        job_id = uuid.uuid4().hex
     suffix = Path(file.filename or "").suffix
+    _job_start(job_id, file.filename or "")
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(await file.read())
         tmp_path = Path(tmp.name)
+    _job_progress(job_id, None, f"Upload received ({tmp_path.stat().st_size / 1e6:.1f} MB)")
     try:
-        result = analyze_file(tmp_path, file.filename or "", registry(),
-                              plugin_env=settings.plugin_env())
+        # off the event loop, so /api/progress keeps answering while a video runs
+        result = await run_in_threadpool(
+            analyze_file, tmp_path, file.filename or "", registry(),
+            plugin_env=settings.plugin_env(),
+            on_progress=lambda f, m: _job_progress(job_id, f, m))
     except Exception as e:                      # never leak a traceback to the UI
         result = {"error": "model_failed",
                   "message": f"analysis failed: {type(e).__name__}: {e}"}
     finally:
         tmp_path.unlink(missing_ok=True)
+    outcome = result.get("decision") or f"error {result.get('error')}"
+    _job_progress(job_id, 1.0, f"Finished: {outcome}")
+    with JOBS_LOCK:
+        if job_id in JOBS:
+            JOBS[job_id]["done"] = True
     status = ERROR_STATUS.get(result.get("error"), 200)
     return JSONResponse(result, status_code=status)
+
+
+@app.get("/api/progress/{job_id}")
+def progress(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="no such job")
+        return {"fraction": job["fraction"], "done": job["done"],
+                "elapsed": round(time.time() - job["t0"], 1), "lines": job["lines"][-60:]}
 
 
 @app.get("/api/models")

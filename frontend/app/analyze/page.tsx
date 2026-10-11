@@ -24,6 +24,7 @@ export default function AnalyzePage() {
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [finishing, setFinishing] = useState(false);
+  const [jobId, setJobId] = useState("");
   const [ai, setAi] = useState<AIState>({ status: "idle" });
   const runId = useRef(0);            // ignores an AI reply that arrives after a newer run
   const started = useRef(false);
@@ -34,11 +35,14 @@ export default function AnalyzePage() {
     setResult(null);
     setAi({ status: "idle" });
     const id = ++runId.current;
+    const job = typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setJobId(job);
     setBusy(true);
     const t0 = performance.now();
     let res: AnalyzeResult;
     try {
-      res = await analyze(f);
+      res = await analyze(f, job);
     } catch {
       res = { error: "network", message: "Could not reach the analysis server. Is the backend running on port 8000?" };
     }
@@ -85,7 +89,7 @@ export default function AnalyzePage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-6">
               <UploadZone onPick={run} disabled={busy} />
-              {busy && <StepTracker done={finishing} />}
+              {busy && <StepTracker jobId={jobId} done={finishing} />}
             </div>
             {file && <FilePreview file={file} />}
           </div>

@@ -13,6 +13,11 @@ N_FRAMES = 16
 UNCERTAIN_LO, UNCERTAIN_HI = 0.45, 0.55
 
 
+def _progress(fraction, message):
+    """Live status for the app: the runner forwards '[progress] <0-1> <message>' stderr lines."""
+    print(f"[progress] {fraction:.2f} {message}", file=sys.stderr, flush=True)
+
+
 def _ensure_fsvnet_on_path():
     src = os.environ.get("FSVNET_SRC")
     if not src:
@@ -32,7 +37,9 @@ def _read_frames(path, want):
     frames, times = [], []
     idxs = (np.unique(np.linspace(0, total - 1, min(want, total)).astype(int))
             if total > 0 else range(want))
-    for i in idxs:
+    n_want = len(idxs)
+    for k, i in enumerate(idxs):
+        _progress(0.02 + 0.45 * k / max(n_want, 1), f"Decoding frame {k + 1} of {n_want}")
         if total > 0:
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(i))
         ok, fr = cap.read()
@@ -62,11 +69,13 @@ def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
 
     panels, errors, items = [], [], []
     try:
+        _progress(0.7, "Computing Grad-CAM heatmaps")
         cams = ev.gradcam(model, clip)
         panels.append(ev.frames_panel(small, cams, times))
     except Exception as e:
         errors.append(f"Grad-CAM unavailable: {type(e).__name__}: {e}")
     try:
+        _progress(0.85, "Measuring temporal frequency patterns (TSC)")
         reference = ev.load_reference(os.environ.get("FSVNET_RESULTS", ""))
         tsc, items, note = ev.tsc_panels(crops256, reference)
         panels.extend(tsc)
@@ -75,6 +84,7 @@ def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
     except Exception as e:
         errors.append(f"TSC evidence unavailable: {type(e).__name__}: {e}")
     try:
+        _progress(0.95, "Tracing the verdict to measurements")
         panels.append(ev.explanation_panel(decision, p_fake, use_tsc, items))
     except Exception as e:
         errors.append(f"Explanation unavailable: {type(e).__name__}: {e}")
@@ -82,6 +92,7 @@ def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
 
 
 def predict(file_path: str, weights_path: str) -> dict:
+    _progress(0.01, "Loading PyTorch and the FSV-Net code")
     _ensure_fsvnet_on_path()
     import cv2
     import torch
@@ -91,10 +102,12 @@ def predict(file_path: str, weights_path: str) -> dict:
     from fsvnet.faces import build_detector, crop_clip
 
     frames, times = _read_frames(file_path, N_FRAMES)
+    _progress(0.48, f"Detecting faces in {len(frames)} frames")
     det = build_detector("auto")
     cropped = crop_clip(frames, det, img_size=256, margin=0.30, detect_every=8)
     face_ratio = float(cropped.face_ratio)
 
+    _progress(0.55, f"Faces found in {face_ratio * 100:.0f}% of checked frames; loading FSV-Net")
     blob = torch.load(weights_path, map_location="cpu", weights_only=False)
     use_tsc = bool(blob.get("use_tsc", False))
     use_lmf = bool(blob.get("use_lmf", False))
@@ -120,6 +133,7 @@ def predict(file_path: str, weights_path: str) -> dict:
     small = np.stack([cv2.resize(f, (224, 224), interpolation=cv2.INTER_AREA)
                       for f in cropped.frames])
     clip = normalise(small)[None]
+    _progress(0.6, f"Running FSV-Net on {len(cropped.frames)} face crops")
     with torch.no_grad():
         p_fake = float(model.predict_proba(clip, lmf=None)[0, 1])
 
