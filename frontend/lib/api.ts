@@ -106,3 +106,22 @@ export async function deleteModel(id: string, pw: string) {
   });
   if (!r.ok) await adminFail(r, "delete failed");
 }
+
+export type ResearchRow = Record<string, string | number | null>;
+export type Research = {
+  comparison: ResearchRow[];
+  ablations: ResearchRow[];
+  calibration: ResearchRow[];
+  leakage: ResearchRow[];
+  integrity: ResearchRow[];
+  figures: string[];
+};
+
+export async function getResearch(): Promise<Research> {
+  const r = await fetch(`${API_BASE}/api/research`);
+  if (!r.ok) throw new Error(`Could not load research data (HTTP ${r.status})`);
+  return r.json();
+}
+
+export const figureUrl = (name: string) =>
+  `${API_BASE}/api/research/figures/${encodeURIComponent(name)}`;
