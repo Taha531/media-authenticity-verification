@@ -18,12 +18,15 @@ export const SITE = {
   address: "11th Floor, BE Block, PES University, 100 Feet Ring Road, Banashankari, Bengaluru 560085",
 };
 
-export const CREDITS = [
-  { role: "Video model: FSV-Net/DFE", name: "Surya Satvik" },
-  { role: "Image model: FreqNet MLP", name: "Taha" },
-  { role: "Audio model: AASIST v4", name: "Sneha" },
-  { role: "Web application", name: "Taha" },
+// Photos go in frontend/public/team/ with these file names; a missing photo shows initials.
+export const TEAM = [
+  { name: "Sneha Verma", photo: "/team/sneha-verma.jpg" },
+  { name: "Suraj Singh", photo: "/team/suraj-singh.jpg" },
+  { name: "Surya Satvik", photo: "/team/surya-satvik.jpg" },
+  { name: "Taha Hussain", photo: "/team/taha-hussain.jpg" },
 ];
+
+export const GUIDE = { name: "Ms Preet Kanwal", photo: "/team/preet-kanwal.jpg" };
 
 export const MEDIA_CARDS = [
   { type: "video" as const, title: "Video",
@@ -128,15 +131,3 @@ export const GLOSSARY = [
   { term: "Percentile vs real videos", text: "Where this file's measurement sits among the real training videos. Below the 5th or above the 95th percentile is flagged as anomalous." },
 ];
 
-export const CAN_CANNOT = {
-  can: [
-    "Flag media that shows the artefacts its models were trained to detect.",
-    "Show the probability behind each verdict and the evidence it rests on.",
-    "Say UNCERTAIN instead of guessing when the evidence is weak.",
-  ],
-  cannot: [
-    "Prove that media is authentic: a low score means no known artefacts were found, nothing more.",
-    "Reliably judge manipulation types or generators its models never saw in training.",
-    "Replace a forensic expert for legal or high-stakes decisions.",
-  ],
-};

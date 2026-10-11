@@ -1,6 +1,7 @@
 import PageHeader from "@/components/site/PageHeader";
 import Reveal from "@/components/site/Reveal";
-import { CAN_CANNOT, CREDITS, SITE } from "@/lib/content";
+import PersonCard from "@/components/about/PersonCard";
+import { GUIDE, SITE, TEAM } from "@/lib/content";
 
 export default function AboutPage() {
   return (
@@ -25,35 +26,24 @@ export default function AboutPage() {
           </section>
         </Reveal>
 
-        <Reveal>
-          <section>
-            <h2 className="text-2xl font-extrabold">What this tool can and cannot tell you</h2>
-            <div className="mt-6 grid gap-6 md:grid-cols-2">
-              <div className="card border-t-4 border-t-verdict-real p-6">
-                <h3 className="font-extrabold text-verdict-real">It can</h3>
-                <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{CAN_CANNOT.can.map((c) => <li key={c}>{c}</li>)}</ul>
-              </div>
-              <div className="card border-t-4 border-t-verdict-fake p-6">
-                <h3 className="font-extrabold text-verdict-fake">It cannot</h3>
-                <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{CAN_CANNOT.cannot.map((c) => <li key={c}>{c}</li>)}</ul>
-              </div>
+        <section className="space-y-10">
+          <Reveal>
+            <h2 className="text-center text-2xl font-extrabold">Project guide</h2>
+            <div className="mx-auto mt-6 max-w-xs">
+              <PersonCard name={GUIDE.name} photo={GUIDE.photo} large />
             </div>
-          </section>
-        </Reveal>
-
-        <Reveal>
-          <section>
-            <h2 className="text-2xl font-extrabold">Credits</h2>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {CREDITS.map((c) => (
-                <div key={c.role} className="card p-5">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-brand-orange">{c.role}</p>
-                  <p className="mt-2 text-lg font-extrabold">{c.name}</p>
-                </div>
+          </Reveal>
+          <div>
+            <Reveal><h2 className="text-center text-2xl font-extrabold">Team</h2></Reveal>
+            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {TEAM.map((m, i) => (
+                <Reveal key={m.name} delay={i * 0.08} className="h-full">
+                  <PersonCard name={m.name} photo={m.photo} />
+                </Reveal>
               ))}
             </div>
-          </section>
-        </Reveal>
+          </div>
+        </section>
       </div>
     </>
   );

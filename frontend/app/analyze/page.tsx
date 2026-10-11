@@ -22,6 +22,7 @@ export default function AnalyzePage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [finishing, setFinishing] = useState(false);
   const started = useRef(false);
 
   async function run(f: File) {
@@ -30,14 +31,18 @@ export default function AnalyzePage() {
     setResult(null);
     setBusy(true);
     const t0 = performance.now();
+    let res: AnalyzeResult;
     try {
-      setResult(await analyze(f));
+      res = await analyze(f);
     } catch {
-      setResult({ error: "network", message: "Could not reach the analysis server. Is the backend running on port 8000?" });
-    } finally {
-      setElapsed(performance.now() - t0);
-      setBusy(false);
+      res = { error: "network", message: "Could not reach the analysis server. Is the backend running on port 8000?" };
     }
+    setElapsed(performance.now() - t0);
+    setFinishing(true);                                   // let the progress bar reach 100%
+    await new Promise((r) => setTimeout(r, 700));
+    setFinishing(false);
+    setBusy(false);
+    setResult(res);
   }
 
   useEffect(() => {
@@ -67,7 +72,7 @@ export default function AnalyzePage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-6">
               <UploadZone onPick={run} disabled={busy} />
-              {busy && <StepTracker done={false} />}
+              {busy && <StepTracker done={finishing} />}
             </div>
             {file && <FilePreview file={file} />}
           </div>
@@ -76,7 +81,7 @@ export default function AnalyzePage() {
           <ErrorCard title={ERROR_TITLE[result.error] ?? "No verdict"} message={result.message} onReset={reset} />
         ) : (
           <>
-            <ResultHeader result={result} fileName={file?.name ?? "file"} elapsedMs={elapsed} onReset={reset} />
+            <ResultHeader result={result} file={file} fileName={file?.name ?? "file"} elapsedMs={elapsed} onReset={reset} />
             <ResultTabs result={result} />
           </>
         ))}

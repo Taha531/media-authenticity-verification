@@ -87,7 +87,36 @@ async function compositeFrame(image: string, overlay: string): Promise<string | 
   }
 }
 
-export async function downloadReportPdf(result: AnalyzeSuccess, fileName: string, elapsedMs?: number) {
+/** Re-encode an uploaded image as JPEG (any browser-readable format), longest side <= maxSide. */
+async function fileToJpeg(file: File, maxSide = 1400) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("decode failed"));
+      i.src = url;
+    });
+    const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return { dataUrl: c.toDataURL("image/jpeg", 0.88), w: c.width, h: c.height };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function downloadReportPdf(
+  result: AnalyzeSuccess, fileName: string, elapsedMs?: number, file?: File | null,
+) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const [wm, pes, isfcr] = await Promise.all([
     watermarkText(), loadImage(BRAND.pes.src), loadImage(BRAND.isfcr.src),
@@ -162,6 +191,18 @@ export async function downloadReportPdf(result: AnalyzeSuccess, fileName: string
   if (typeof d.frames === "number") row("Frames analysed", String(d.frames));
   if (typeof d.face_ratio === "number") row("Frames with a face", `${Math.round(d.face_ratio * 100)}%`);
 
+  if (file && result.media_type === "image") {
+    const img = await fileToJpeg(file);
+    if (img) {
+      heading("Uploaded image");
+      const maxW = PAGE_W - MARGIN * 2;
+      const k = Math.min(maxW / img.w, 320 / img.h);
+      ensure(img.h * k + 10);
+      doc.addImage(img.dataUrl, "JPEG", MARGIN, y, img.w * k, img.h * k);
+      y += img.h * k + 10;
+    }
+  }
+
   heading("Explanation");
   para(result.explanation);
 
@@ -179,19 +220,33 @@ export async function downloadReportPdf(result: AnalyzeSuccess, fileName: string
 
   const frames = findPanel(d, "frames");
   if (frames && frames.frames.length) {
-    const top = frames.frames.reduce((b, f) => (f.intensity > b.intensity ? f : b));
-    const img = await compositeFrame(top.image, top.overlay);
-    if (img) {
-      heading("Strongest Grad-CAM frame");
-      ensure(200);
-      doc.addImage(img, "JPEG", MARGIN, y, 180, 180);
-      doc.setFontSize(9).setTextColor(110);
-      const note = doc.splitTextToSize(
-        `Frame at ${top.t !== null ? top.t.toFixed(2) + " s" : "unknown time"}. Brighter regions drove the spatial branch's FAKE score most. This shows influence, not proof of manipulation.`,
-        PAGE_W - MARGIN * 2 - 200) as string[];
-      doc.text(note, MARGIN + 196, y + 12);
+    // up to 8 frames, evenly spread over the clip, each with its heat overlay
+    const all = frames.frames;
+    const pick = all.length <= 8 ? all
+      : Array.from({ length: 8 }, (_, k) => all[Math.round((k * (all.length - 1)) / 7)]);
+    const top = all.reduce((b, f) => (f.intensity > b.intensity ? f : b));
+    const imgs = await Promise.all(pick.map((f) => compositeFrame(f.image, f.overlay)));
+    if (imgs.some(Boolean)) {
+      heading("Grad-CAM heatmaps (where the model looked)");
+      const cols = 4;
+      const gap = 10;
+      const cell = (PAGE_W - MARGIN * 2 - gap * (cols - 1)) / cols;
+      for (let k = 0; k < pick.length; k++) {
+        const img = imgs[k];
+        if (!img) continue;
+        if (k % cols === 0) ensure(cell + 26);
+        const x = MARGIN + (k % cols) * (cell + gap);
+        doc.addImage(img, "JPEG", x, y, cell, cell);
+        if (pick[k] === top) {                 // outline the strongest frame
+          doc.setDrawColor(234, 127, 38).setLineWidth(2).rect(x, y, cell, cell);
+        }
+        doc.setFontSize(8).setTextColor(110);
+        const t = pick[k].t;
+        doc.text(`${t !== null ? t.toFixed(2) + " s" : "frame " + (k + 1)} · heat ${(pick[k].intensity * 100).toFixed(0)}%`, x, y + cell + 10);
+        if (k % cols === cols - 1 || k === pick.length - 1) y += cell + 22;
+      }
       doc.setTextColor(0);
-      y += 196;
+      para("Brighter regions drove the spatial branch's FAKE score most; the orange outline marks the strongest frame. All frames share one colour scale. This shows influence, not proof of manipulation.", 9);
     }
   }
 
