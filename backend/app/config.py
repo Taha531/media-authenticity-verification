@@ -37,7 +37,9 @@ class Settings:
         self.llm_base_url = os.environ.get(
             "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
         self.llm_api_key = os.environ.get("LLM_API_KEY", "")
-        self.llm_model = os.environ.get("LLM_MODEL", "gemini-2.5-flash")
+        self.llm_model = os.environ.get("LLM_MODEL", "gemini-3.5-flash")
+        # "none" skips Gemini's thinking step: about 3 s instead of 30 s. Empty = don't send.
+        self.llm_reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "none")
 
     def plugin_env(self) -> dict:
         env = {}

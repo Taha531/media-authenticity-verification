@@ -14,7 +14,7 @@ RESULT = {"media_type": "video", "model": "FSV-Net", "decision": "FAKE", "score"
 def test_facts_keep_anomalies_and_drop_images():
     from app.ai_explain import facts
     f = facts(RESULT)
-    assert [m["name"] for m in f["unusual_measurements"]] == ["odd"]
+    assert len(f["unusual_measurements"]) == 1 and "99%" in f["unusual_measurements"][0]["compared_to_real_videos"]
     assert f["measurements_checked"] == 2 and f["p_fake"] == 0.8
     assert "AAAA" not in str(f) and "BBBB" not in str(f)
 
@@ -42,6 +42,7 @@ def test_explain_returns_provider_text(client, monkeypatch):
     sent = {}
 
     class Resp:
+        status_code = 200
         def raise_for_status(self): pass
         def json(self): return {"choices": [{"message": {"content": "  Plain words.  "}}]}
 
