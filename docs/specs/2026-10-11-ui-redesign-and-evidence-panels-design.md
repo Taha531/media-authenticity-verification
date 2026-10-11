@@ -88,7 +88,7 @@ Next.js App Router, one route per tab:
 |---|---|---|
 | `/` | Home | Navy hero ("Is this media real?") with an animated scan-line motif and the upload zone built in. Three media cards (Video / Image / Audio), each showing its installed default model and live status from `GET /api/models` ("No model installed" when none). A "how it works" strip of four animated steps: upload → route by media type → forensic analysis → verdict + evidence. |
 | `/analyze` | Analyze | Upload, progress tracker, result (section 4). Uploading from Home navigates here and starts the analysis. |
-| `/models` | Models | One card per installed model (name, media type, accepted formats, what it detects, its limitations). For FSV-Net: metrics from `GET /api/research` (AUC with CI, balanced accuracy, ECE, Brier), an interactive SVG bar chart comparing B0/C1/C2/C3, and the ablation table with p-values, with the negative result stated plainly. Image and audio cards show only the limitations their handlers state (e.g. image "~72% accurate, AUC 0.80"; audio's validation scope). |
+| `/models` | Models | One card per installed model (name, media type, accepted formats, what it detects, its limitations). For FSV-Net: metrics from `GET /api/research` (ROC-AUC, balanced accuracy, ECE, Brier — the results files carry no per-model CI, so none is shown), an interactive SVG bar chart comparing B0/C1/C2/C3 with a metric switcher, the ablation table (ΔAUC with its CI and p-value), with the negative result stated plainly, an "honest evaluation" section from Surya's identity-leakage tables (`leakage_cost.csv`, `evaluation_integrity.csv`), and a lightbox gallery of his result figures (`results/visualizations/*.png`). Image and audio cards show only the limitations their handlers state (e.g. image "~72% accurate, AUC 0.80"; audio's validation scope). |
 | `/how-it-works` | How it works | Interactive FSV-Net diagram: clicking a branch (Spatial EfficientNet-B0, Frequency, SRM, TSC, LMF) shows what it measures and why it exists. A short glossary: Grad-CAM, TSC, AUC, balanced accuracy, calibration/ECE, uncertain band. |
 | `/about` | About | Project purpose, ISFCR, credits, and "What this tool can and cannot tell you" (adapted from Surya's expander). Credits: FSV-Net/DFE video model by Surya Satvik; FreqNet MLP image model and the app by Taha; AASIST v4 audio model by Sneha. Credits live in one constant `CREDITS` in `frontend/lib/content.ts`. |
 | `/admin` | Admin | Existing CRUD, restyled. Linked from the footer only, not the main nav. |
@@ -238,8 +238,15 @@ handler and reinstalling through admin (replace zip).
 ```json
 {"comparison": [...rows of comparison.csv...],
  "ablations":  [...rows of ablations.csv...],
- "calibration": [...rows of calibration.csv...]}
+ "calibration": [...rows of calibration.csv...],
+ "leakage":    [...rows of comparison/leakage_cost.csv...],
+ "integrity":  [...rows of comparison/evaluation_integrity.csv...],
+ "figures":    ["roc_pr_calibration.png", "..."]}
 ```
+
+`GET /api/research/figures/{name}` serves one PNG from `results/visualizations/`. Only a bare file
+name that appears in that directory's `*.png` listing is served (no path segments, no traversal);
+anything else → 404.
 
 Read with the stdlib `csv` module from the `FSVNET_RESULTS` directory, numbers converted to floats
 where they parse. Missing files → that key is an empty list. The models page hides any section whose
@@ -254,7 +261,9 @@ list is empty.
   empty string allowed (turns the watermark off).
 - `GET /api/settings` (no auth) → `{"watermark_text": "..."}`.
 - `PUT /api/settings` (requires `X-Admin-Password`, same check as model CRUD) with
-  `{"watermark_text": "..."}` → saved and echoed back. Over 80 characters or a non-string → 422.
+  `{"watermark_text": "..."}` → saved and echoed back. Over 80 characters, a non-string, or
+  characters the PDF's built-in fonts cannot draw (anything outside Latin-1, e.g. emoji or Kannada)
+  → 422 with a message saying so, so the admin never saves a watermark that prints as garbage.
 - Admin page gets a **Report settings** card: text field with a live preview of the watermark on a
   mock page, character counter, Save button, success/error toast.
 
@@ -286,8 +295,8 @@ list is empty.
 3. Backend: handler wording fix (video now; image zip edit + reinstall).
 4. Backend: `GET /api/research` and `GET`/`PUT /api/settings` (watermark).
 5. Frontend: design tokens, fonts, `motion`, dark mode, Header, Footer, logos, nav, page transitions.
-6. Frontend: Home page.
-7. Frontend: Analyze page (preview, step tracker, result header, error card).
+6. Frontend: Analyze page (preview, step tracker, result header, error card) — built before Home so Home can hand uploads to it.
+7. Frontend: Home page.
 8. Frontend: result tabs part 1 (tab shell, Overview, Technical).
 9. Frontend: result tabs part 2 (Heatmap, Frequency evidence, Measurements, Explanation).
 10. Frontend: Models + How it works.
