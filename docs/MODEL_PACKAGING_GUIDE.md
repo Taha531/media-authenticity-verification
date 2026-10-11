@@ -167,8 +167,9 @@ Semantics:
   user-defined middle band (e.g. 0.45–0.55) instead of forcing a side.
 - **`score`** — how certain the model is **in its decision**, 0–1. Common choice:
   if `p_fake` is the probability of "fake", then `score = p_fake` when decision is
-  FAKE and `score = 1 - p_fake` when decision is REAL. Make it monotonic and
-  honest; do not inflate.
+  FAKE and `score = 1 - p_fake` when decision is REAL. For UNCERTAIN use
+  `score = max(p_fake, 1 - p_fake)`, so a near coin-flip reads near 0.5 and never
+  as high certainty. Make it monotonic and honest; do not inflate.
 - **`explanation`** — one short paragraph of plain text for a non-expert. Ground
   it in what the model actually measured. No markdown, no fabricated specifics.
 - **`details`** — optional diagnostics (raw outputs, thresholds, per-frame

@@ -17,7 +17,7 @@ def predict(file_path: str, weights_path: str) -> dict:
     elif p > 0.55:
         decision, score = "FAKE", p
     else:
-        decision, score = "UNCERTAIN", 1.0 - abs(p - 0.5) * 2
+        decision, score = "UNCERTAIN", max(p, 1.0 - p)   # near coin-flip stays near 0.5
 
     # Optional: "details" may carry "panels" (frames / heatmap / measurements /
     # text) that the app shows as result tabs. See MODEL_PACKAGING_GUIDE.md §3.4.
