@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from .ai_explain import AIUnavailable, explain
+from . import cloud_sync
 from .analyze import analyze_file
 from .app_settings import MAX_WATERMARK, load_settings, save_settings
 from .research import figure_path, load_research
@@ -23,6 +24,7 @@ from .store import get_store
 app = FastAPI(title="Media Authenticity Verification")
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.allowed_origins,
+    allow_origin_regex=settings.allowed_origin_regex,
     allow_methods=["*"], allow_headers=["*"])
 
 ERROR_STATUS = {"unsupported_type": 415, "no_model": 422, "model_failed": 500}
@@ -116,6 +118,19 @@ def progress(job_id: str):
             raise HTTPException(status_code=404, detail="no such job")
         return {"fraction": job["fraction"], "done": job["done"],
                 "elapsed": round(time.time() - job["t0"], 1), "lines": job["lines"][-60:]}
+
+
+@app.on_event("startup")
+def restore_from_storage():
+    """Fresh server (e.g. a Hugging Face Space): fetch what the local disk lacks."""
+    cloud_sync.restore_assets()
+    try:
+        ids = [m["id"] for m in registry().installed()]
+    except Exception as e:
+        log.warning("[storage] could not list models: %s", e)
+        ids = []
+    cloud_sync.restore_plugins(ids, settings.plugins_root / "plugins")
+    cloud_sync.pull_file("settings/settings.json", _settings_path())
 
 
 @app.get("/api/models")
@@ -225,7 +240,9 @@ def get_settings():
 @app.put("/api/settings")
 def put_settings(body: SettingsBody, x_admin_password: str | None = Header(default=None)):
     require_admin(x_admin_password)
-    return save_settings(_settings_path(), body.watermark_text)
+    saved = save_settings(_settings_path(), body.watermark_text)
+    cloud_sync.push_file(_settings_path(), "settings/settings.json")
+    return saved
 
 
 class ExplainBody(BaseModel):

@@ -23,3 +23,11 @@ def make_zip(tmp_path):
         return make_plugin_zip(tmp_path / f"{name}.zip", name, media_type,
                                list(accepts), **kw)
     return _mk
+
+
+@pytest.fixture(autouse=True)
+def no_real_supabase(monkeypatch):
+    """Tests must never reach the real Supabase project configured in backend/.env."""
+    import app.config as config
+    monkeypatch.setattr(config.settings, "supabase_url", "")
+    monkeypatch.setattr(config.settings, "supabase_key", "")

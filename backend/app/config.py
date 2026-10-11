@@ -33,6 +33,8 @@ class Settings:
         # comma-separated site origins allowed to call the API (add the Vercel URL here)
         self.allowed_origins = [o.strip() for o in os.environ.get(
             "ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+        # optional regex for preview deployments, e.g. https://media-auth.*\.vercel\.app
+        self.allowed_origin_regex = os.environ.get("ALLOWED_ORIGIN_REGEX") or None
         # any OpenAI-compatible chat API; default is Gemini's
         self.llm_base_url = os.environ.get(
             "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
@@ -40,6 +42,10 @@ class Settings:
         self.llm_model = os.environ.get("LLM_MODEL", "gemini-3.5-flash")
         # "none" skips Gemini's thinking step: about 3 s instead of 30 s. Empty = don't send.
         self.llm_reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "none")
+
+    @property
+    def fsvnet_src_dir(self):
+        return (BACKEND_ROOT / self._fsvnet_src).resolve() if self._fsvnet_src else None
 
     def plugin_env(self) -> dict:
         env = {}

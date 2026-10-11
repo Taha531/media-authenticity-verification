@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json, re, shutil, uuid, zipfile
+from . import cloud_sync
 from datetime import datetime, timezone
 from pathlib import Path
 from .store import Store, ModelRow
@@ -70,6 +71,7 @@ class Registry:
                        plugin_dir=str(self.plugins_dir / pid), enabled=True,
                        is_default=not has_default, created_at=_now(), updated_at=_now())
         self.store.insert_row(row)
+        cloud_sync.push_plugin(pid, self.plugins_dir / pid)
         return {"id": pid, "name": row.name, "media_type": row.media_type}
 
     def update_zip(self, model_id: str, zip_path: Path) -> dict:
@@ -94,6 +96,7 @@ class Registry:
                               version=m.get("version"), entrypoint=m["entrypoint"],
                               weights_file=m["weights"],
                               plugin_dir=str(self.plugins_dir / model_id), updated_at=_now())
+        cloud_sync.push_plugin(model_id, self.plugins_dir / model_id)
         return {"id": model_id, "media_type": row.media_type}
 
     def rename(self, model_id: str, name: str) -> None:
@@ -117,6 +120,7 @@ class Registry:
             raise RegistryError(f"no such model: {model_id}")
         shutil.rmtree(self.plugins_dir / model_id, ignore_errors=True)
         self.store.delete_row(model_id)
+        cloud_sync.delete_plugin(model_id)
 
     def installed(self) -> list[dict]:
         return [{"id": r.id, "name": r.name, "media_type": r.media_type,
@@ -127,6 +131,8 @@ class Registry:
         for r in self.store.list_rows():
             if r.media_type == media_type and r.is_default and r.enabled:
                 pdir = Path(r.plugin_dir)
+                if not pdir.exists():
+                    pdir = self.plugins_dir / r.id
                 return {"id": r.id, "name": r.name, "media_type": r.media_type,
                         "path": pdir, "weights": pdir / r.weights_file,
                         "entrypoint": r.entrypoint}
