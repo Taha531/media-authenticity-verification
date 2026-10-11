@@ -15,10 +15,11 @@ export default function ModelTable({
   ...a
 }: { models: ModelInfo[] } & Actions) {
   if (!models.length)
-    return <p className="text-slate-500">No models installed yet.</p>;
+    return <p className="text-ink-muted">No models installed yet.</p>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-sm">
-      <thead className="text-left text-slate-500">
+      <thead className="text-left text-ink-muted">
         <tr>
           <th className="py-2">Name</th>
           <th>Type</th>
@@ -33,6 +34,7 @@ export default function ModelTable({
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -46,34 +48,34 @@ function Row({
 }: { m: ModelInfo } & Actions) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
-    <tr className="border-t border-slate-100">
-      <td className="py-2 font-medium">{m.name}</td>
+    <tr className="border-b border-line">
+      <td className="py-3 pr-3 font-semibold">{m.name}</td>
       <td>{m.media_type}</td>
       <td>
         {m.is_default ? (
-          <span className="text-emerald-600">default</span>
+          <span className="chip bg-verdict-real/10 text-verdict-real">default</span>
         ) : (
           <button
             onClick={() => onDefault(m)}
-            className="text-slate-500 underline"
+            className="btn-ghost focus-ring px-2.5 py-1 text-xs"
           >
             make default
           </button>
         )}
       </td>
       <td>
-        <button onClick={() => onToggle(m)} className="underline">
+        <button onClick={() => onToggle(m)} className="btn-ghost focus-ring px-2.5 py-1 text-xs">
           {m.enabled ? "disable" : "enable"}
         </button>
       </td>
-      <td className="space-x-3">
-        <button onClick={() => onRename(m)} className="underline">
+      <td className="space-x-2 whitespace-nowrap py-2">
+        <button onClick={() => onRename(m)} className="btn-ghost focus-ring px-2.5 py-1 text-xs">
           rename
         </button>
-        <button onClick={() => fileRef.current?.click()} className="underline">
+        <button onClick={() => fileRef.current?.click()} className="btn-ghost focus-ring px-2.5 py-1 text-xs">
           edit zip
         </button>
-        <button onClick={() => onDelete(m)} className="text-red-600 underline">
+        <button onClick={() => onDelete(m)} className="btn-ghost focus-ring px-2.5 py-1 text-xs text-verdict-fake">
           delete
         </button>
         <input

@@ -127,3 +127,16 @@ export const GLOSSARY = [
   { term: "Identity leakage", text: "When the same person appears in both training and test clips, scores look better than they are. Surya's split keeps identities apart, which is why his numbers are lower and more honest." },
   { term: "Percentile vs real videos", text: "Where this file's measurement sits among the real training videos. Below the 5th or above the 95th percentile is flagged as anomalous." },
 ];
+
+export const CAN_CANNOT = {
+  can: [
+    "Flag media that shows the artefacts its models were trained to detect.",
+    "Show the probability behind each verdict and the evidence it rests on.",
+    "Say UNCERTAIN instead of guessing when the evidence is weak.",
+  ],
+  cannot: [
+    "Prove that media is authentic: a low score means no known artefacts were found, nothing more.",
+    "Reliably judge manipulation types or generators its models never saw in training.",
+    "Replace a forensic expert for legal or high-stakes decisions.",
+  ],
+};

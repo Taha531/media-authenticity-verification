@@ -125,3 +125,28 @@ export async function getResearch(): Promise<Research> {
 
 export const figureUrl = (name: string) =>
   `${API_BASE}/api/research/figures/${encodeURIComponent(name)}`;
+
+// Must match backend/app/app_settings.py DEFAULT_WATERMARK.
+export const DEFAULT_WATERMARK = "PESU C-ISFCR · Media Authenticity Verification";
+
+export async function getSettings(): Promise<{ watermark_text: string }> {
+  const r = await fetch(`${API_BASE}/api/settings`);
+  if (!r.ok) throw new Error(`Could not load settings (HTTP ${r.status})`);
+  return r.json();
+}
+
+export async function putSettings(text: string, pw: string): Promise<{ watermark_text: string }> {
+  const r = await fetch(`${API_BASE}/api/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Admin-Password": pw },
+    body: JSON.stringify({ watermark_text: text }),
+  });
+  if (r.status === 422) {
+    // FastAPI validation error: surface the first message
+    const body = await r.json().catch(() => null);
+    const msg = body?.detail?.[0]?.msg ?? "Invalid watermark text.";
+    throw new Error(String(msg).replace(/^Value error, /, ""));
+  }
+  if (!r.ok) return adminFail(r, "save failed");
+  return r.json();
+}
