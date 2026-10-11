@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .panels import clean_panels
+
 VALID_DECISIONS = {"FAKE", "REAL", "UNCERTAIN"}
 
 
@@ -26,6 +28,8 @@ def _validate(result) -> dict:
     if not isinstance(result.get("explanation"), str):
         raise PluginRunError("explanation must be a string")
     result.setdefault("details", {})
+    if isinstance(result["details"], dict):
+        clean_panels(result["details"])
     return result
 
 

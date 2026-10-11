@@ -19,6 +19,8 @@ def predict(file_path: str, weights_path: str) -> dict:
     else:
         decision, score = "UNCERTAIN", 1.0 - abs(p - 0.5) * 2
 
+    # Optional: "details" may carry "panels" (frames / heatmap / measurements /
+    # text) that the app shows as result tabs. See MODEL_PACKAGING_GUIDE.md §3.4.
     return {
         "decision": decision,
         "score": round(float(score), 4),

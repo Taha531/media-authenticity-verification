@@ -177,6 +177,33 @@ Semantics:
 
 All values must be JSON-serializable. Cast numpy/torch scalars to Python types.
 
+### 3.4 Optional evidence panels
+
+`details` may contain a `panels` list. The app shows each panel as its own tab
+in the result view. Panels are optional; a plugin without them works exactly as
+before. A malformed panel is dropped (the verdict still shows). All numbers must
+be finite — never put `NaN` or `Infinity` in a panel.
+
+| `type` | Required fields | Shown as |
+|---|---|---|
+| `frames` | `frames`: list of `{"t": seconds or null, "image": base64 JPEG, "overlay": base64 RGBA PNG same size as image, "intensity": float}` | frame scrubber with a heat overlay and opacity slider |
+| `heatmap` | `z`: rectangular list of lists of floats; `x_label`, `y_label`: str | interactive heatmap with hover values |
+| `measurements` | `items`: list of `{"name", "value", "p5", "p95", "percentile", "meaning", "why"}` (`p5`/`p95`/`percentile` may be null) | bars against the 5th–95th percentile band of real data |
+| `text` | `paragraphs`: list of str | plain paragraphs |
+
+Every panel also has `"title"` (str) and `"caption"` (str, may be empty). Base64
+strings carry no `data:` prefix. Example:
+
+```python
+"details": {
+    "p_fake": 0.81,
+    "panels": [
+        {"type": "text", "title": "Why", "caption": "",
+         "paragraphs": ["The 2–4 kHz band is unusually flat (97th percentile of real speech)."]}
+    ]
+}
+```
+
 ---
 
 ## 4. Worked example — a PyTorch image classifier
