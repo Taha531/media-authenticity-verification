@@ -3,10 +3,12 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, field_validator
 
 from .analyze import analyze_file
+from .app_settings import MAX_WATERMARK, load_settings, save_settings
+from .research import figure_path, load_research
 from .config import settings
 from .registry import Registry, RegistryError
 from .store import get_store
@@ -112,3 +114,45 @@ def delete_model(model_id: str, x_admin_password: str | None = Header(default=No
     except RegistryError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return {"ok": True}
+
+
+@app.get("/api/research")
+def research():
+    return load_research(settings.results_dir)
+
+
+@app.get("/api/research/figures/{name}")
+def research_figure(name: str):
+    p = figure_path(settings.results_dir, name)
+    if p is None:
+        raise HTTPException(status_code=404, detail="no such figure")
+    return FileResponse(p, media_type="image/png")
+
+
+def _settings_path():
+    return settings.plugins_root / "settings.json"
+
+
+class SettingsBody(BaseModel):
+    watermark_text: str = Field(max_length=MAX_WATERMARK)
+
+    @field_validator("watermark_text")
+    @classmethod
+    def pdf_drawable(cls, v: str) -> str:
+        try:
+            v.encode("latin-1")
+        except UnicodeEncodeError:
+            raise ValueError("use Latin characters only: the PDF's built-in fonts "
+                             "cannot draw emoji or non-Latin scripts")
+        return v
+
+
+@app.get("/api/settings")
+def get_settings():
+    return load_settings(_settings_path())
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsBody, x_admin_password: str | None = Header(default=None)):
+    require_admin(x_admin_password)
+    return save_settings(_settings_path(), body.watermark_text)
