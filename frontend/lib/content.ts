@@ -24,3 +24,19 @@ export const CREDITS = [
   { role: "Audio model: AASIST v4", name: "Sneha" },
   { role: "Web application", name: "Taha" },
 ];
+
+export const MEDIA_CARDS = [
+  { type: "video" as const, title: "Video",
+    blurb: "Face-swap detection over sampled face frames, with Grad-CAM heatmaps and temporal frequency evidence." },
+  { type: "image" as const, title: "Image",
+    blurb: "Frequency-domain forensics (DCT, radial FFT, texture) that pick up generation and editing traces." },
+  { type: "audio" as const, title: "Audio",
+    blurb: "Speech anti-spoofing that flags synthetic voices from modern text-to-speech generators." },
+];
+
+export const HOW_STEPS = [
+  { title: "Upload", text: "Drop an image, video or audio file. Nothing is stored." },
+  { title: "Route", text: "The file type decides which installed model runs." },
+  { title: "Analyse", text: "The model scores the file and forensic measurements are taken." },
+  { title: "Explain", text: "You get a verdict, a probability, and the evidence behind it." },
+];
