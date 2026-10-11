@@ -30,6 +30,9 @@ class Settings:
             "FSVNET_RESULTS", "../Deepfake-Detection/results")).resolve()
         self.supabase_url = os.environ.get("SUPABASE_URL", "")
         self.supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+        # comma-separated site origins allowed to call the API (add the Vercel URL here)
+        self.allowed_origins = [o.strip() for o in os.environ.get(
+            "ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 
     def plugin_env(self) -> dict:
         env = {}

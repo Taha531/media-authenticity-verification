@@ -15,3 +15,12 @@ frontend/.next/
 # os
 .DS_Store
 Thumbs.db
+# local model packages and runtime state (not source)
+/image-model/
+/audio-model/
+/audio_model
+backend/models/settings.json
+backend/models/*.zip
+# tool crash logs
+.reticle/
+.reticle-setup-crash.log

@@ -15,7 +15,7 @@ from .store import get_store
 
 app = FastAPI(title="Media Authenticity Verification")
 app.add_middleware(
-    CORSMiddleware, allow_origins=["http://localhost:3000"],
+    CORSMiddleware, allow_origins=settings.allowed_origins,
     allow_methods=["*"], allow_headers=["*"])
 
 ERROR_STATUS = {"unsupported_type": 415, "no_model": 422, "model_failed": 500}
