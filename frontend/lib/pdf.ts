@@ -182,6 +182,14 @@ export async function downloadReportPdf(
   doc.setFont("helvetica", "normal");
   y += 50;
 
+  if (aiText) {
+    heading("What this result means");
+    for (const p of aiText.split(/\n\s*\n/)) { para(p); y += 4; }
+    doc.setTextColor(110);
+    para("AI-generated summary of the measurements in this report.", 8.5);
+    doc.setTextColor(0);
+  }
+
   heading("File");
   row("File", fileName);
   row("Media type", result.media_type);
@@ -206,13 +214,6 @@ export async function downloadReportPdf(
   heading("Explanation");
   para(result.explanation);
 
-  if (aiText) {
-    heading("What this result means (AI-generated summary)");
-    for (const p of aiText.split(/\n\s*\n/)) { para(p); y += 4; }
-    doc.setTextColor(110);
-    para("Written by an AI from the measurements above. It may contain mistakes; the measurements are the evidence.", 8.5);
-    doc.setTextColor(0);
-  }
 
   const meas = findPanel(d, "measurements");
   const anomalies = meas?.items.filter(isAnomalous) ?? [];
@@ -258,8 +259,6 @@ export async function downloadReportPdf(
     }
   }
 
-  heading("Caveat");
-  para("The percentage is the model's probability of manipulation for this input, not a certainty. A low score means no evidence of the artefacts this model measures; it is not a certificate of authenticity.", 9.5);
 
   const stem = fileName.replace(/\.[^./\\]+$/, "") || "report";
   doc.save(`authenticity-report-${stem}.pdf`);

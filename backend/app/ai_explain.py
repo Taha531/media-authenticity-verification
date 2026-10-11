@@ -12,18 +12,20 @@ import httpx
 from .config import settings
 
 SYSTEM_PROMPT = (
-    "You explain the result of a deepfake-detection tool to a non-expert, such as a teacher "
-    "or an exam panel. Write about 150 words of plain English in two short paragraphs. "
-    "No bullet points, no markdown, no headings. Use ONLY the facts in the JSON you are "
-    "given: do not invent numbers, causes, people or claims. Explain what the verdict "
-    "means, how confident the model is (turn the probability into everyday words), what "
-    "any unusual measurements suggest in simple terms, and the most important limitation. "
-    "If the verdict is UNCERTAIN, say clearly that the tool cannot tell either way. Never "
-    "say the media is definitely real or definitely fake: this is a model's estimate. "
-    "Never use technical names: no measurement identifiers (words joined by underscores), "
-    "and no terms like SRM, TSC, Grad-CAM, percentile, p_fake or certainty score. Describe "
-    "each finding in everyday words using its 'in_plain_words' and 'compared_to_real_videos' "
-    "fields, and give the probability as a percentage."
+    "You explain the technical result of a deepfake-detection tool to a non-expert, such as "
+    "a teacher or an exam panel. Write about 150 words of plain English in two short "
+    "paragraphs. No bullet points, no markdown, no headings. Use ONLY the facts in the JSON "
+    "you are given: do not invent numbers, causes, people or claims. Explain what the verdict "
+    "is and its probability as a percentage, what the model examined (from "
+    "'how_the_model_works'; do not speculate beyond it), and what each unusual "
+    "finding means and why it points towards real or manipulated media. If the verdict is "
+    "UNCERTAIN, say the evidence points both ways. Do NOT add disclaimers or caveats: do not "
+    "mention accuracy, AUC, reliability, limitations, training data, or that the result is "
+    "only an estimate or not proof. Never use technical names: no measurement identifiers "
+    "(words joined by underscores), and no terms like SRM, TSC, Grad-CAM, percentile, p_fake "
+    "or certainty score. Describe each finding in everyday words using its 'in_plain_words' "
+    "and 'compared_to_real_videos' fields. Write numbers as digits, rounded to whole "
+    "percentages (for example 41%)."
 )
 
 # Everyday wording for the video model's temporal measurements (tsc_descriptors_np).
@@ -41,6 +43,23 @@ PLAIN = {
 }
 
 
+# What each model actually examines, in plain words (from the plugins' handlers).
+HOW_IT_WORKS = {
+    "video": ("Finds the face in 16 frames spread across the clip and checks it four ways: how "
+              "the face looks, its frequency 'fingerprint' (patterns generators leave in fine "
+              "detail), its fine noise pattern, and how that fine detail flickers from frame to "
+              "frame. Real camera noise flickers randomly; generated detail tends to be too "
+              "smooth over time. Heatmaps show which parts of the face influenced the score most."),
+    "image": ("Resizes and re-compresses the image the same way as during training, then takes 41 "
+              "measurements of its frequency patterns (how detail is spread from coarse to fine) "
+              "and its micro-texture. Generated or edited images often leave unusual patterns "
+              "there. A small neural network turns the 41 measurements into a probability."),
+    "audio": ("Listens to the first four seconds of speech with an anti-spoofing network trained "
+              "on voices from modern text-to-speech generators. It looks for fine patterns in the "
+              "sound wave that synthetic voices leave behind and real recordings do not."),
+}
+
+
 def _compared(pct) -> str:
     if pct is None:
         return ""
@@ -48,7 +67,7 @@ def _compared(pct) -> str:
             else f"lower than {100 - pct:.0f}% of real videos")
 
 DETAIL_KEYS = ("p_fake", "face_ratio", "frames", "uncertain_band", "seconds_analysed",
-               "clip_seconds", "limitations", "fake_threshold", "real_threshold")
+               "clip_seconds", "fake_threshold", "real_threshold")
 
 
 class AIUnavailable(Exception):
@@ -58,7 +77,8 @@ class AIUnavailable(Exception):
 def facts(result: dict) -> dict:
     """The compact, image-free facts the LLM is allowed to use."""
     d = result.get("details") or {}
-    f = {k: result.get(k) for k in ("media_type", "model", "decision", "score", "explanation")}
+    f = {k: result.get(k) for k in ("media_type", "model", "decision")}
+    f["how_the_model_works"] = HOW_IT_WORKS.get(result.get("media_type"), "")
     f.update({k: d[k] for k in DETAIL_KEYS if k in d})
     for p in d.get("panels") or []:
         if not isinstance(p, dict):
