@@ -42,7 +42,7 @@ export default function ResultHeader({
           <div><dt className="inline">Time taken: </dt><dd className="num inline text-ink">{(elapsedMs / 1000).toFixed(1)} s</dd></div>
         </dl>
         <div className="flex flex-wrap gap-3 pt-1">
-          <button type="button" className="btn-primary focus-ring" onClick={() => void downloadReportPdf(result, fileName)}>
+          <button type="button" className="btn-primary focus-ring" onClick={() => void downloadReportPdf(result, fileName, elapsedMs)}>
             Download PDF report
           </button>
           <button type="button" className="btn-ghost focus-ring" onClick={onReset}>Analyze another</button>
