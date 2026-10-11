@@ -122,7 +122,8 @@ quick links (all pages + Admin); © line.
   thresholds marked on the ring when the plugin provides them (`details.fake_threshold` /
   `real_threshold`, or `details.uncertain_band`). If a plugin gives no `p_fake`, the gauge shows
   `score` and is labelled "model score".
-- The plugin's `explanation`, the model name, and frames analysed / time taken where present.
+- The plugin's `explanation`, the model name, frames analysed (when present in `details`), and
+  time taken (measured in the browser from request to response).
 - Buttons: "Download PDF report", "Analyze another".
 - Error results (`no_model`, `model_failed`, `unsupported_type`) render as a clear card with the
   backend's message; no gauge, no tabs.
@@ -195,8 +196,10 @@ failure omits that panel and appends a message to `details.evidence_errors` inst
 verdict.
 
 - **Grad-CAM** (`frames` panel): forward hook on `model.spatial.features` (the last EfficientNet-B0
-  conv stage, output `(B·T, 1280, 7, 7)`). One forward and backward pass with gradients enabled,
-  taking the gradient of the fake-class logit. Per frame: channel weights = spatially averaged
+  conv stage, output `(B·T, 1280, 7, 7)`). One forward and backward pass under `torch.enable_grad()`,
+  taking the gradient of the fake-class logit. The hook calls `retain_grad()` on the activation (or
+  the spatial parameters get `requires_grad=True`) so a frozen backbone still yields gradients. The
+  existing `no_grad` verdict pass stays separate, so the verdict is unaffected. Per frame: channel weights = spatially averaged
   gradients; CAM = ReLU(weighted sum), upsampled to 224×224, normalised **across the clip** (one scale
   for all frames, so intensities are comparable between frames). `image` is the 224px face crop as
   JPEG; `overlay` is the CAM as an RGBA PNG (magma colour map, alpha from CAM value); `intensity` is
