@@ -158,6 +158,12 @@ model, timestamp; verdict and P(manipulated); explanation; key numbers; the anom
 (if any); the single highest-intensity Grad-CAM frame with its overlay composited (if any); the
 honesty caveat. User files are never uploaded anywhere except the local backend.
 
+**Watermark:** every PDF page carries a diagonal, semi-transparent (≈12% opacity), light-grey text
+watermark across the page centre, drawn under the content so it never hides text. The text comes from
+`GET /api/settings` → `watermark_text`, fetched when the PDF is generated. Empty text = no watermark.
+If the settings request fails, the default text is used, so a report is never produced without the
+watermark by accident.
+
 ---
 
 ## 5. Backend and plugin changes
@@ -239,6 +245,19 @@ Read with the stdlib `csv` module from the `FSVNET_RESULTS` directory, numbers c
 where they parse. Missing files → that key is an empty list. The models page hides any section whose
 list is empty.
 
+### 5.5 App settings (PDF watermark)
+
+- Stored in `backend/models/settings.json` beside `registry.json` (plugin files already live on local
+  disk; Supabase still holds only model metadata). Missing file → defaults.
+- One setting for now: `watermark_text`, default
+  `"PESU C-ISFCR · Media Authenticity Verification"`. Plain text, trimmed, at most 80 characters;
+  empty string allowed (turns the watermark off).
+- `GET /api/settings` (no auth) → `{"watermark_text": "..."}`.
+- `PUT /api/settings` (requires `X-Admin-Password`, same check as model CRUD) with
+  `{"watermark_text": "..."}` → saved and echoed back. Over 80 characters or a non-string → 422.
+- Admin page gets a **Report settings** card: text field with a live preview of the watermark on a
+  mock page, character counter, Save button, success/error toast.
+
 ---
 
 ## 6. Testing and verification
@@ -246,6 +265,8 @@ list is empty.
 - **Backend (pytest):**
   - runner keeps valid panels and drops malformed ones without failing the result;
   - `/api/research` returns the three keys, and empty lists when the directory is missing;
+  - `/api/settings`: GET returns the default when no file exists; PUT without or with a wrong
+    password → 401; PUT with 81 characters → 422; a valid PUT persists across a fresh app instance;
   - video handler (skip-guarded on weights and a demo clip being present): panels exist; number of
     frames in the `frames` panel equals `details.frames`; every percentile is within 0–100; the
     verdict and `p_fake` are identical to a run with evidence disabled.
@@ -263,12 +284,12 @@ list is empty.
 1. Backend: panel contract and validation in the runner; packaging guide and template docs.
 2. Backend: video plugin evidence (Grad-CAM, TSC map, measurements, explanation) + `FSVNET_RESULTS`.
 3. Backend: handler wording fix (video now; image zip edit + reinstall).
-4. Backend: `GET /api/research`.
+4. Backend: `GET /api/research` and `GET`/`PUT /api/settings` (watermark).
 5. Frontend: design tokens, fonts, `motion`, dark mode, Header, Footer, logos, nav, page transitions.
 6. Frontend: Home page.
 7. Frontend: Analyze page (preview, step tracker, result header, error card).
 8. Frontend: result tabs part 1 (tab shell, Overview, Technical).
 9. Frontend: result tabs part 2 (Heatmap, Frequency evidence, Measurements, Explanation).
 10. Frontend: Models + How it works.
-11. Frontend: About + Admin restyle.
-12. Frontend: PDF report update.
+11. Frontend: About + Admin restyle + Report settings card (watermark).
+12. Frontend: PDF report update + watermark.
