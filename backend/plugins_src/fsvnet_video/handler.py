@@ -86,7 +86,8 @@ def _read_frames(path, want):
     def decode_at(t):
         cmd = [exe, "-v", "error", "-ss", f"{max(t, 0.0):.3f}", "-i", path,
                "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"]
-        out = subprocess.run(cmd, capture_output=True, timeout=120).stdout
+        out = subprocess.run(cmd, capture_output=True, timeout=120,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         return cv2.imdecode(np.frombuffer(out, np.uint8), cv2.IMREAD_COLOR) if out else None
 
     def grab(i):

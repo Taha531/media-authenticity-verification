@@ -58,10 +58,13 @@ def run_plugin(plugin_dir: Path, input_path: Path,
     env["PYTHONUNBUFFERED"] = "1"       # progress lines arrive as they are written
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
+    # python.exe even when the server runs under pythonw.exe; no console window on Windows
+    exe = sys.executable.replace("pythonw.exe", "python.exe")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
+        [exe, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
         cwd=str(backend_root), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        encoding="utf-8", errors="replace")
+        encoding="utf-8", errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     err_lines: list[str] = []
     out_chunks: list[str] = []
 

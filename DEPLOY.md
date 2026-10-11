@@ -22,7 +22,8 @@
 
 ### 1. Backend auto-start (done)
 A Windows scheduled task **"MediaAuth Backend"** starts the backend every time you log in.
-It runs hidden; its output goes to `backend/logs/server.log`, analysis steps to `backend/logs/analysis.log`.
+It runs with no window (`pythonw` + `deploy/run_backend.py`) and restarts itself within 3 s if it
+ever stops. Output goes to `backend/logs/server.log`, analysis steps to `backend/logs/analysis.log`.
 To recreate it: `powershell -ExecutionPolicy Bypass -File deploy\install-autostart.ps1`
 
 ### 2. Tailscale Funnel (the permanent public address)
