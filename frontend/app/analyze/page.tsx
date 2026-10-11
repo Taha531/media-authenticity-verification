@@ -1,5 +1,85 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
 import PageHeader from "@/components/site/PageHeader";
+import UploadZone from "@/components/UploadZone";
+import FilePreview from "@/components/analyze/FilePreview";
+import StepTracker from "@/components/analyze/StepTracker";
+import ResultHeader from "@/components/analyze/ResultHeader";
+import ErrorCard from "@/components/analyze/ErrorCard";
+import { analyze, isError, type AnalyzeResult } from "@/lib/api";
+import { takePendingFile } from "@/lib/pendingUpload";
+
+const ERROR_TITLE: Record<string, string> = {
+  unsupported_type: "Unsupported file type",
+  no_model: "No model installed for this media type",
+  model_failed: "The model could not analyse this file",
+  network: "Analysis server unreachable",
+};
 
 export default function AnalyzePage() {
-  return <PageHeader eyebrow="Analyze" title="Analyze media" />;
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<AnalyzeResult | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const started = useRef(false);
+
+  async function run(f: File) {
+    if (busy) return;                 // one analysis at a time
+    setFile(f);
+    setResult(null);
+    setBusy(true);
+    const t0 = performance.now();
+    try {
+      setResult(await analyze(f));
+    } catch {
+      setResult({ error: "network", message: "Could not reach the analysis server. Is the backend running on port 8000?" });
+    } finally {
+      setElapsed(performance.now() - t0);
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (started.current) return;      // StrictMode runs effects twice in dev
+    started.current = true;
+    const f = takePendingFile();
+    // started from a microtask: a synchronous setState inside an effect fails
+    // the react-hooks/set-state-in-effect lint rule
+    if (f) queueMicrotask(() => void run(f));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, []);
+
+  function reset() {
+    setFile(null);
+    setResult(null);
+  }
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Analyze"
+        title="Analyze media"
+        subtitle="Upload an image, video or audio file. It is routed to the matching model, analysed locally, and deleted straight after."
+      />
+      <div className="container-page space-y-6 py-10">
+        {!result && (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-6">
+              <UploadZone onPick={run} disabled={busy} />
+              {busy && <StepTracker done={false} />}
+            </div>
+            {file && <FilePreview file={file} />}
+          </div>
+        )}
+        {result && (isError(result) ? (
+          <ErrorCard title={ERROR_TITLE[result.error] ?? "No verdict"} message={result.message} onReset={reset} />
+        ) : (
+          <>
+            <ResultHeader result={result} fileName={file?.name ?? "file"} elapsedMs={elapsed} onReset={reset} />
+            {/* Task 8 adds <ResultTabs result={result} /> here */}
+          </>
+        ))}
+      </div>
+    </>
+  );
 }
