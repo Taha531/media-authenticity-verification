@@ -32,7 +32,8 @@ The video handler's UNCERTAIN score was already fixed in Task 2 (`_verdict`). Th
 
 **Files:**
 - Modify (inside the zip): `image-model/freqnet-image-plugin.zip` → produces `image-model/freqnet-image-plugin-v1.1.zip`
-- No repo test file: `image-model/` is not under test; verified with a direct plugin run.
+- Modify: `backend/plugin_template/handler.py`, `docs/MODEL_PACKAGING_GUIDE.md` (section 3.3)
+- No new test file: `image-model/` is not under test; verified with a direct plugin run.
 
 **Interfaces:**
 - Consumes: `Registry.update_zip(model_id, zip_path)` (existing); installed image model id `freqnet-mlp-image-deepfake-detector`.
@@ -115,9 +116,45 @@ Remove-Item -Recurse -Force image-model/v1.1, image-model/check
 
 Expected: `{'id': 'freqnet-mlp-image-deepfake-detector', 'media_type': 'image'}`.
 
-- [ ] **Step 6: Nothing to commit**
+- [ ] **Step 6: Fix the plugin template and guide so new plugins don't copy the old formula**
 
-`image-model/` is outside version control. Report the before/after score from Step 4 back to Claude instead.
+In `backend/plugin_template/handler.py` replace
+
+```python
+        decision, score = "UNCERTAIN", 1.0 - abs(p - 0.5) * 2
+```
+
+with
+
+```python
+        decision, score = "UNCERTAIN", max(p, 1.0 - p)   # near coin-flip stays near 0.5
+```
+
+In `docs/MODEL_PACKAGING_GUIDE.md`, section 3.3, replace
+
+```
+  FAKE and `score = 1 - p_fake` when decision is REAL. Make it monotonic and
+  honest; do not inflate.
+```
+
+with
+
+```
+  FAKE and `score = 1 - p_fake` when decision is REAL. For UNCERTAIN use
+  `score = max(p_fake, 1 - p_fake)`, so a near coin-flip reads near 0.5 and never
+  as high certainty. Make it monotonic and honest; do not inflate.
+```
+
+Run: `cd backend && .venv/Scripts/python.exe -m pytest tests/test_template.py -q` → pass.
+
+- [ ] **Step 7: Commit the repo changes**
+
+`image-model/` is outside version control; only the template and guide are committed. Put the before/after image score from Step 4 in your report.
+
+```bash
+git add backend/plugin_template/handler.py docs/MODEL_PACKAGING_GUIDE.md
+git commit -m "fix: UNCERTAIN score is max(p, 1-p) in the plugin template and guide" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
 
 ---
 
