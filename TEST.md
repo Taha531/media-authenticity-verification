@@ -54,7 +54,7 @@ Expected: lint prints no errors; build ends with the route list (`/`, `/about`, 
 
 Use a clip from `Deepfake-Detection/demo_clips/real/` and one from `demo_clips/fake/` (if present).
 
-1. Preview plays; step tracker advances; "Estimated progress" note shown.
+1. Preview plays; the overall bar and each step's own bar fill from 0% upward; at the end every bar reaches 100% before the result appears.
 2. While it runs, try dropping another file: the upload box is disabled.
 3. Result: verdict badge, ring gauge animates to P(manipulated) with two small tick marks (the undecided band), explanation, model, frames analysed, time taken.
 4. Tabs in this order: Overview, Heatmap, Frequency evidence, Measurements, Explanation, Technical.
@@ -74,7 +74,8 @@ Use a clip from `Deepfake-Detection/demo_clips/real/` and one from `demo_clips/f
 
 ## G. PDF report
 
-1. On a video result click "Download PDF report". Check: faint diagonal watermark on every page **under** the text; both logos; coloured verdict box + P(manipulated); file details incl. time taken; explanation; anomalous measurements; the strongest Grad-CAM frame with heat on it; caveat at the end.
+1. On a video result click "Download PDF report". Check: faint diagonal watermark on every page **under** the text; both logos; coloured verdict box + P(manipulated); file details incl. time taken; explanation; anomalous measurements; a grid of up to 8 Grad-CAM heatmap frames (strongest outlined orange); caveat at the end.
+1. On an image result, the PDF includes the uploaded image itself.
 2. Download one for an audio result: no measurement or frame sections, no errors.
 
 ## H. Admin + watermark
@@ -96,7 +97,7 @@ Use a clip from `Deepfake-Detection/demo_clips/real/` and one from `demo_clips/f
 
 ## J. About
 
-Credits: Surya Satvik (video), Taha (image + web app), Sneha (audio). "It can / It cannot" cards.
+Project guide card (Ms Preet Kanwal) and four team cards (Sneha Verma, Suraj Singh, Surya Satvik, Taha Hussain). With no photos yet each shows initials; after adding photos to `frontend/public/team/` they show the photo.
 
 ---
 
