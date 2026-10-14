@@ -38,6 +38,9 @@
   --ink: #0f172a;
   --ink-muted: #51607a;
   --line: #e3e8f1;
+  --evid-fake: #e21f25;   /* towards FAKE  (CVD-checked against --evid-real) */
+  --evid-real: #1a7fb0;   /* towards REAL */
+  --evid-zero: #b9c1cf;
 }
 .dark {
   --surface: #0f1a33;
@@ -45,6 +48,9 @@
   --ink: #e6ebf5;
   --ink-muted: #9aa8c3;
   --line: #22314f;
+  --evid-fake: #f2575c;
+  --evid-real: #2f8fc6;
+  --evid-zero: #4a5875;
 }
 
 @theme inline {
@@ -53,6 +59,9 @@
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
+  --color-evid-fake: var(--evid-fake);
+  --color-evid-real: var(--evid-real);
+  --color-evid-zero: var(--evid-zero);
   --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }

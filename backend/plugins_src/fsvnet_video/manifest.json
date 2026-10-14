@@ -1,8 +1,15 @@
 {
-  "name": "FSV-Net — face-swap video",
-  "version": "1.0",
+  "name": "FSV-Net \u2014 face-swap video",
+  "version": "1.1",
   "media_type": "video",
-  "accepts": [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"],
+  "accepts": [
+    ".mp4",
+    ".mov",
+    ".avi",
+    ".mkv",
+    ".webm",
+    ".m4v"
+  ],
   "entrypoint": "handler.py:predict",
   "weights": "weights.pt",
   "requirements": []

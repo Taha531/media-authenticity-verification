@@ -17,7 +17,9 @@ SYSTEM_PROMPT = (
     "is and its probability as a percentage, what the model examined (from "
     "'how_the_model_works'; do not speculate beyond it), and what each unusual "
     "finding means and why it points towards real or manipulated media. If the verdict is "
-    "UNCERTAIN, say the evidence points both ways. Do NOT add disclaimers or caveats: do not "
+    "UNCERTAIN, say the evidence points both ways. If 'key_findings' is present, explain the "
+    "two most important of them in everyday words (which part, which moment, which kind of "
+    "signal). Do NOT add disclaimers or caveats: do not "
     "mention accuracy, AUC, reliability, limitations, training data, or that the result is "
     "only an estimate or not proof. Never use technical names: no measurement identifiers "
     "(words joined by underscores), and no terms like SRM, TSC, Grad-CAM, percentile, p_fake "
@@ -81,6 +83,8 @@ def facts(result: dict) -> dict:
     d = result.get("details") or {}
     f = {k: result.get(k) for k in ("media_type", "model", "decision")}
     f["how_the_model_works"] = HOW_IT_WORKS.get(result.get("media_type"), "")
+    if isinstance(d.get("key_findings"), list):
+        f["key_findings"] = d["key_findings"]
     f.update({k: d[k] for k in DETAIL_KEYS if k in d})
     for p in d.get("panels") or []:
         if not isinstance(p, dict):

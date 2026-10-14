@@ -1,0 +1,16 @@
+{
+  "method": "platt",
+  "a": 2.474,
+  "b": 1.747,
+  "band": [
+    0.271,
+    0.882
+  ],
+  "fit_prior": 0.7459,
+  "deploy_prior": 0.5,
+  "fit_split": "Celeb-DF-v2 identity-disjoint val (n=976), 16 uniform frames at 224 px",
+  "test_selective_accuracy": 0.928,
+  "test_coverage": 0.887,
+  "source": "full_dataset_metrics.md section 2 (C1 row): Platt chosen over temperature by 5-fold CV NLL on val; band fitted on val for selective error <= 0.10, applied unchanged to test. Re-fit with scripts/finetune_video.py --calibrate-only (DeepfakeProject repo) after any fine-tune.",
+  "applies_to_checkpoint": "dfe_C1_best.pt (val_auc 0.9747, epoch 5)"
+}

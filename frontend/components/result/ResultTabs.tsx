@@ -4,47 +4,39 @@ import { AnimatePresence, motion } from "motion/react";
 import type { AnalyzeSuccess } from "@/lib/api";
 import OverviewTab from "./OverviewTab";
 import TechnicalTab from "./TechnicalTab";
-import { findPanel, getPanels, type TextPanel } from "@/lib/panels";
-import HeatmapTab from "./HeatmapTab";
-import FrequencyTab from "./FrequencyTab";
-import MeasurementsTab from "./MeasurementsTab";
-import ExplanationTab from "./ExplanationTab";
+import PanelView from "./PanelView";
+import { getPanels, groupByTab } from "@/lib/panels";
 
 export type TabDef = {
   id: string;
   label: string;
-  available: (r: AnalyzeSuccess) => boolean;
   render: (r: AnalyzeSuccess) => React.ReactNode;
 };
 
-// Order = display order. A tab shows only when its data exists.
-export const TABS: TabDef[] = [
-  { id: "overview", label: "Overview", available: () => true, render: (r) => <OverviewTab result={r} /> },
-  {
-    id: "heatmap", label: "Heatmap",
-    available: (r) => !!findPanel(r.details, "frames"),
-    render: (r) => <HeatmapTab panel={findPanel(r.details, "frames")!} />,
-  },
-  {
-    id: "frequency", label: "Frequency evidence",
-    available: (r) => !!findPanel(r.details, "heatmap"),
-    render: (r) => <FrequencyTab panel={findPanel(r.details, "heatmap")!} />,
-  },
-  {
-    id: "measurements", label: "Measurements",
-    available: (r) => (findPanel(r.details, "measurements")?.items.length ?? 0) > 0,
-    render: (r) => <MeasurementsTab panel={findPanel(r.details, "measurements")!} />,
-  },
-  {
-    id: "explanation", label: "Explanation",
-    available: (r) => !!findPanel(r.details, "text"),
-    render: (r) => <ExplanationTab panels={getPanels(r.details).filter((p): p is TextPanel => p.type === "text")} />,
-  },
-  { id: "technical", label: "Technical", available: () => true, render: (r) => <TechnicalTab result={r} /> },
-];
+/** Overview, then one tab per panel group (the plugin names the group with
+ *  `panel.tab`; older panels fall back to a tab per type), then Raw data.
+ *  A tab exists only when it has data. The raw key/value view is "Raw data", so it
+ *  is not confused with "Explanation (technical)". */
+export function buildTabs(r: AnalyzeSuccess): TabDef[] {
+  const groups = groupByTab(getPanels(r.details)).filter(
+    (g) => !g.panels.every((p) => p.type === "measurements" && p.items.length === 0));
+  return [
+    { id: "overview", label: "Overview", render: (x) => <OverviewTab result={x} /> },
+    ...groups.map((g) => ({
+      id: `tab-${g.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      label: g.label,
+      render: () => (
+        <div className="space-y-12">
+          {g.panels.map((p, k) => <PanelView key={`${p.type}-${k}`} panel={p} showTitle />)}
+        </div>
+      ),
+    })),
+    { id: "raw", label: "Raw data", render: (x) => <TechnicalTab result={x} /> },
+  ];
+}
 
 export default function ResultTabs({ result }: { result: AnalyzeSuccess }) {
-  const tabs = TABS.filter((t) => t.available(result));
+  const tabs = buildTabs(result);
   const [active, setActive] = useState(tabs[0].id);
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   return (

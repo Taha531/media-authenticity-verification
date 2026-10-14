@@ -23,3 +23,19 @@ export function magma(t: number): [number, number, number] {
 export const MAGMA_CSS = `linear-gradient(to right, ${STOPS.map(
   ([p, c]) => `rgb(${c[0]} ${c[1]} ${c[2]}) ${p * 100}%`,
 ).join(", ")})`;
+
+// Diverging ramp for signed evidence: blue = towards REAL, neutral grey = no effect,
+// red = towards FAKE. Poles are the CVD-checked pair (#1a7fb0 / #e21f25 light,
+// #2f8fc6 / #f2575c dark) used by the backend overlays.
+const NEG: [number, number, number] = [26, 127, 176];
+const MID: [number, number, number] = [214, 218, 226];
+const POS: [number, number, number] = [226, 31, 37];
+
+/** t in [-1, 1] -> rgb */
+export function diverging(t: number): [number, number, number] {
+  const x = Math.min(Math.max(t, -1), 1);
+  const [a, b, f] = x < 0 ? [MID, NEG, -x] : [MID, POS, x];
+  return [0, 1, 2].map((k) => Math.round(a[k] + (b[k] - a[k]) * f)) as [number, number, number];
+}
+
+export const DIVERGING_CSS = `linear-gradient(to right, rgb(${NEG.join(" ")}) 0%, rgb(${MID.join(" ")}) 50%, rgb(${POS.join(" ")}) 100%)`;

@@ -7,7 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
-from .panels import clean_panels
+from .panels import clean_findings, clean_panels
 
 VALID_DECISIONS = {"FAKE", "REAL", "UNCERTAIN"}
 PROGRESS_PREFIX = "[progress] "
@@ -32,6 +32,7 @@ def _validate(result) -> dict:
     result.setdefault("details", {})
     if isinstance(result["details"], dict):
         clean_panels(result["details"])
+        clean_findings(result["details"])
     return result
 
 

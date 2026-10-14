@@ -208,6 +208,18 @@ export const GLOSSARY = [
     text: "When the same person appears in both training and test clips, scores look better than they are. Surya's split keeps identities apart, which is why his numbers are lower and more honest.",
   },
   {
+    term: "Counterfactual explanation",
+    text: "Remove one thing (a face region, a frame, a frequency band, a square of the image), run the model again and measure how much the score moves. Every bar, box and timeline in the result tabs is one of these measurements, not a guess.",
+  },
+  {
+    term: "Shapley value",
+    text: "A fair way to split the model's score between its inputs. With only 3-5 branches it is computed exactly by trying every combination, and the values add up to the score.",
+  },
+  {
+    term: "Technical vs plain-English explanation",
+    text: "Both tabs are built from the same list of measured facts, so they cannot disagree. The technical tab gives exact numbers and methods; the plain-English tab says the same thing in everyday words.",
+  },
+  {
     term: "Percentile vs real videos",
     text: "Where this file's measurement sits among the real training videos. Below the 5th or above the 95th percentile is flagged as anomalous.",
   },

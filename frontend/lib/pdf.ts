@@ -1,7 +1,7 @@
 import { GState, jsPDF } from "jspdf";
 import { DEFAULT_WATERMARK, getSettings, type AnalyzeSuccess } from "@/lib/api";
 import { BRAND } from "@/lib/content";
-import { findPanel, isAnomalous } from "@/lib/panels";
+import { findPanel, getPanels, isAnomalous, keyFindings, type BarsPanel, type RegionsPanel, type TextPanel } from "@/lib/panels";
 import { gaugeValue } from "@/lib/result";
 
 const PAGE_W = 595;
@@ -60,8 +60,8 @@ function drawWatermark(doc: jsPDF, text: string) {
   doc.setFont("helvetica", "normal").setTextColor(0);
 }
 
-/** Composite a heatmap frame (image + heat overlay) into one JPEG data URL, with its size. */
-async function compositeFrame(image: string, overlay: string): Promise<{ url: string; w: number; h: number } | null> {
+/** Composite a Grad-CAM frame (face + heat overlay) into one JPEG data URL. */
+async function compositeFrame(image: string, overlay: string): Promise<string | null> {
   try {
     const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
@@ -81,7 +81,7 @@ async function compositeFrame(image: string, overlay: string): Promise<{ url: st
     g.drawImage(base, 0, 0);
     g.globalAlpha = 0.65;
     g.drawImage(heat, 0, 0, c.width, c.height);
-    return { url: c.toDataURL("image/jpeg", 0.9), w: c.width, h: c.height };
+    return c.toDataURL("image/jpeg", 0.9);
   } catch {
     return null;
   }
@@ -214,13 +214,95 @@ export async function downloadReportPdf(
   heading("Explanation");
   para(result.explanation);
 
+  // the two explanation registers, built by the plugin from the same facts
+  const regs = getPanels(d).filter((p): p is TextPanel => p.type === "text" && !!p.register);
+  for (const reg of ["plain", "technical"] as const) {
+    const tp = regs.find((p) => p.register === reg);
+    if (!tp) continue;
+    heading(reg === "plain" ? "In plain English" : "Technical explanation");
+    tp.paragraphs.forEach((txt, k) => {
+      const h = tp.headings?.[k];
+      if (h) {
+        ensure(16);
+        doc.setFont("helvetica", "bold").setFontSize(reg === "plain" ? 10.5 : 9.5).text(h, MARGIN, y);
+        doc.setFont("helvetica", "normal");
+        y += 13;
+      }
+      para(txt, reg === "plain" ? 10.5 : 9);
+      y += 3;
+    });
+  }
+
+  const findings = keyFindings(d);
+  if (findings.length) {
+    heading("Key findings (measured on this file)");
+    findings.forEach((f, k) => para(`${k + 1}. ${f}`));
+  }
+
+  // signed contribution bars: red right = towards FAKE, blue left = towards REAL
+  const drawBars = (bp: BarsPanel) => {
+    heading(bp.title);
+    const items = bp.items.slice(0, 8);
+    const max = Math.max(...items.map((i) => Math.abs(i.value)), 1e-9);
+    const labelW = 190;
+    const barW = PAGE_W - MARGIN * 2 - labelW - 60;
+    const mid = MARGIN + labelW + barW / 2;
+    for (const it of items) {
+      ensure(16);
+      doc.setFontSize(9).setTextColor(0);
+      doc.text((doc.splitTextToSize(it.label, labelW - 8) as string[])[0], MARGIN, y);
+      const w = (Math.abs(it.value) / max) * (barW / 2);
+      if (it.value >= 0) doc.setFillColor(226, 31, 37).rect(mid, y - 8, w, 9, "F");
+      else doc.setFillColor(26, 127, 176).rect(mid - w, y - 8, w, 9, "F");
+      doc.setDrawColor(150).setLineWidth(0.5).line(mid, y - 10, mid, y + 3);
+      doc.setTextColor(80).text(`${it.value > 0 ? "+" : ""}${it.value.toFixed(2)}`, MARGIN + labelW + barW + 6, y);
+      y += 15;
+    }
+    doc.setTextColor(110);
+    para("Red, right: pushed towards FAKE. Blue, left: towards REAL. " + (bp.value_label ? `Units: ${bp.value_label}.` : ""), 8.5);
+    doc.setTextColor(0);
+  };
+  getPanels(d).filter((p): p is BarsPanel => p.type === "bars").forEach(drawBars);
+
+  const regions = getPanels(d).find((p): p is RegionsPanel => p.type === "regions");
+  if (regions) {
+    heading(regions.title);
+    const size = 190;
+    ensure(size + 10);
+    const x0 = MARGIN;
+    doc.addImage(`data:image/jpeg;base64,${regions.image}`, "JPEG", x0, y, size, size);
+    const ratio = regions.scale === "ratio";
+    const maxAbs = Math.max(...regions.regions.map((r) => Math.abs(r.value)), 1e-9);
+    for (const r of regions.regions) {
+      if (r.outside) continue;
+      const strong = ratio ? r.value >= 1.2 : Math.abs(r.value) / maxAbs > 0.5;
+      if (ratio) doc.setDrawColor(strong ? 234 : 255, strong ? 127 : 255, strong ? 38 : 255);
+      else if (r.value >= 0) doc.setDrawColor(226, 31, 37);
+      else doc.setDrawColor(26, 127, 176);
+      doc.setLineWidth(strong ? 2 : 0.8);
+      doc.rect(x0 + r.box[0] * size, y + r.box[1] * size, (r.box[2] - r.box[0]) * size, (r.box[3] - r.box[1]) * size);
+    }
+    let ly = y + 10;
+    const sorted = [...regions.regions].sort((a, b) => b.value - a.value);
+    doc.setFontSize(9.5).setTextColor(0);
+    for (const r of sorted) {
+      doc.text(`${r.label}: ${ratio ? r.value.toFixed(1) + "x" : (r.value > 0 ? "+" : "") + r.value.toFixed(2)}`, x0 + size + 16, ly);
+      ly += 14;
+    }
+    y += size + 10;
+    doc.setTextColor(110);
+    para(ratio ? "Thick orange boxes hold at least 1.2x the evidence per pixel of an average face region. Boxes are approximate positions." :
+      "Red boxes pushed towards FAKE, blue towards REAL. Boxes are approximate positions.", 8.5);
+    doc.setTextColor(0);
+  }
+
 
   const meas = findPanel(d, "measurements");
   const anomalies = meas?.items.filter(isAnomalous) ?? [];
   if (meas) {
     heading("Anomalous measurements");
     if (anomalies.length === 0) {
-      para("None: every measurement fell inside the 5th–95th percentile range of real training videos.");
+      para(`None: every measurement fell inside the 5th–95th percentile range of ${meas.reference_label ?? "real training videos"}.`);
     }
     for (const a of anomalies) {
       para(`${a.name} = ${a.value.toFixed(4)}  (${a.percentile?.toFixed(0) ?? "?"}th percentile; real range ${a.p5?.toFixed(4)} to ${a.p95?.toFixed(4)})`);
@@ -235,16 +317,8 @@ export async function downloadReportPdf(
       : Array.from({ length: 8 }, (_, k) => all[Math.round((k * (all.length - 1)) / 7)]);
     const top = all.reduce((b, f) => (f.intensity > b.intensity ? f : b));
     const imgs = await Promise.all(pick.map((f) => compositeFrame(f.image, f.overlay)));
-    if (pick.length === 1 && imgs[0]) {        // a single image: one large overlay at its own aspect
-      heading(frames.title);
-      const img = imgs[0];
-      const k = Math.min((PAGE_W - MARGIN * 2) / img.w, 320 / img.h);
-      ensure(img.h * k + 10);
-      doc.addImage(img.url, "JPEG", MARGIN, y, img.w * k, img.h * k);
-      y += img.h * k + 10;
-      if (frames.caption) para(frames.caption, 9);
-    } else if (imgs.some(Boolean)) {
-      heading(frames.title);
+    if (imgs.some(Boolean)) {
+      heading(result.media_type === "video" ? "Grad-CAM heatmaps (where the model looked)" : frames.title);
       const cols = 4;
       const gap = 10;
       const cell = (PAGE_W - MARGIN * 2 - gap * (cols - 1)) / cols;
@@ -253,17 +327,21 @@ export async function downloadReportPdf(
         if (!img) continue;
         if (k % cols === 0) ensure(cell + 26);
         const x = MARGIN + (k % cols) * (cell + gap);
-        doc.addImage(img.url, "JPEG", x, y, cell, cell);
+        doc.addImage(img, "JPEG", x, y, cell, cell);
         if (pick[k] === top) {                 // outline the strongest frame
           doc.setDrawColor(234, 127, 38).setLineWidth(2).rect(x, y, cell, cell);
         }
         doc.setFontSize(8).setTextColor(110);
         const t = pick[k].t;
-        doc.text(`${t !== null ? t.toFixed(2) + " s" : "frame " + (k + 1)} · heat ${(pick[k].intensity * 100).toFixed(0)}%`, x, y + cell + 10);
+        doc.text(result.media_type === "video"
+          ? `${t !== null ? t.toFixed(2) + " s" : "frame " + (k + 1)} · heat ${(pick[k].intensity * 100).toFixed(0)}%`
+          : "red: towards FAKE · blue: towards REAL", x, y + cell + 10);
         if (k % cols === cols - 1 || k === pick.length - 1) y += cell + 22;
       }
       doc.setTextColor(0);
-      para("Brighter regions drove the spatial branch's FAKE score most; the orange outline marks the strongest frame. All frames share one colour scale. This shows influence, not proof of manipulation.", 9);
+      para(result.media_type === "video"
+        ? "Brighter regions drove the spatial branch's FAKE score most; the orange outline marks the strongest frame. All frames share one colour scale. This shows influence, not proof of manipulation."
+        : (frames.caption ?? ""), 9);
     }
   }
 

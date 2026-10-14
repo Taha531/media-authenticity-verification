@@ -110,29 +110,63 @@ def _read_frames(path, want):
     return np.stack(frames), times
 
 
-def _verdict(p_fake):
+def _verdict(p_fake, band=(UNCERTAIN_LO, UNCERTAIN_HI)):
     """(decision, score). UNCERTAIN reports max(p, 1-p): a near coin-flip stays near 0.5."""
-    if p_fake < UNCERTAIN_LO:
+    lo, hi = band
+    if p_fake < lo:
         return "REAL", 1.0 - p_fake
-    if p_fake > UNCERTAIN_HI:
+    if p_fake > hi:
         return "FAKE", p_fake
     return "UNCERTAIN", max(p_fake, 1.0 - p_fake)
 
 
-def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
-    """(panels, errors). Each piece is independent; a failure is reported, never raised."""
+def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc, margin, ctx):
+    """(panels, errors, summary). Each piece is independent; a failure is reported,
+    never raised, and never changes the verdict."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import fsv_evidence as ev
+    import fsv_xai as xai
+    from fsvnet.dataset_frames import normalise
 
     panels, errors, items = [], [], []
+    cams = influence = sh = occ = None
+    frames_panel = None
     try:
-        _progress(0.7, "Computing Grad-CAM heatmaps")
+        _progress(0.64, "Computing Grad-CAM heatmaps")
         cams = ev.gradcam(model, clip)
-        panels.append(ev.frames_panel(small, cams, times))
+        frames_panel = ev.frames_panel(small, cams, times)
+        panels.append(frames_panel)
     except Exception as e:
         errors.append(f"Grad-CAM unavailable: {type(e).__name__}: {e}")
     try:
-        _progress(0.85, "Measuring temporal frequency patterns (TSC)")
+        _progress(0.70, "Measuring which frames drove the verdict")
+        influence = xai.frame_influence(model, clip)["influence"]
+        panels.append(xai.timeline_panel(influence, times))
+        if frames_panel is not None:
+            for f, v in zip(frames_panel["frames"], influence):
+                f["score"] = round(float(v), 4)
+    except Exception as e:
+        errors.append(f"Frame influence unavailable: {type(e).__name__}: {e}")
+    try:
+        _progress(0.74, "Attributing the verdict to the forensic branches")
+        sh = xai.branch_shapley(model, clip)
+        panels.append(xai.shapley_panel(sh))
+    except Exception as e:
+        errors.append(f"Branch attribution unavailable: {type(e).__name__}: {e}")
+    try:
+        _progress(0.78, "Blurring face regions to see which ones matter")
+        occ = xai.region_occlusion(model, small, normalise, margin, cams)
+        # the boxes are blurred in every frame, so draw them on a typical frame
+        # (the middle one), not on an outlier such as a scene cut
+        k = len(small) // 2
+        t = times[k] if k < len(times) else None
+        label = f"frame {k + 1}" + (f" ({t:.2f} s)" if t is not None else "")
+        overlay = frames_panel["frames"][k]["overlay"] if frames_panel else None
+        panels.append(xai.regions_panel(small[k], overlay, occ, label, decision))
+    except Exception as e:
+        errors.append(f"Face-region analysis unavailable: {type(e).__name__}: {e}")
+    try:
+        _progress(0.88, "Measuring temporal frequency patterns (TSC)")
         reference = ev.load_reference(os.environ.get("FSVNET_RESULTS", ""))
         tsc, items, note = ev.tsc_panels(crops256, reference)
         panels.extend(tsc)
@@ -141,11 +175,25 @@ def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc):
     except Exception as e:
         errors.append(f"TSC evidence unavailable: {type(e).__name__}: {e}")
     try:
-        _progress(0.95, "Tracing the verdict to measurements")
-        panels.append(ev.explanation_panel(decision, p_fake, use_tsc, items))
+        _progress(0.96, "Writing the technical and plain-English explanations")
+        import narrate
+        facts = xai.narration_facts(decision, p_fake, ctx["p_raw"], margin, ctx["band"],
+                                    ctx["cal"], ctx["face_ratio"], len(small), sh, occ,
+                                    influence, times, items)
+        panels.extend(narrate.build(facts, "Technical explanation",
+                                    "What this result means, in plain English"))
     except Exception as e:
         errors.append(f"Explanation unavailable: {type(e).__name__}: {e}")
-    return panels, errors
+        try:
+            panels.append(ev.explanation_panel(decision, p_fake, use_tsc, items))
+        except Exception:
+            pass
+    summary = []
+    try:
+        summary = xai.summary_points(decision, p_fake, sh, occ, influence, times)
+    except Exception as e:
+        errors.append(f"Summary unavailable: {type(e).__name__}: {e}")
+    return panels, errors, summary
 
 
 def predict(file_path: str, weights_path: str) -> dict:
@@ -192,32 +240,61 @@ def predict(file_path: str, weights_path: str) -> dict:
     clip = normalise(small)[None]
     _progress(0.6, f"Running FSV-Net on {len(cropped.frames)} face crops")
     with torch.no_grad():
-        p_fake = float(model.predict_proba(clip, lmf=None)[0, 1])
+        logits, _ = model(clip, lmf=None)
+    margin = float(logits[0, 1] - logits[0, 0])
+    p_raw = float(torch.softmax(logits, dim=1)[0, 1])
 
-    decision, score = _verdict(p_fake)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fsv_xai as xai
+    cal = None
+    try:
+        cal = xai.load_calibration(os.path.dirname(os.path.abspath(weights_path)))
+    except Exception as e:                       # a broken file must not silently pass
+        print(f"[calibration] ignored: {e}", file=sys.stderr)
+    if cal is not None:
+        c = xai.calibrated(margin, cal)
+        p_fake, band = c["p"], c["band"]
+    else:
+        p_fake, band = p_raw, [UNCERTAIN_LO, UNCERTAIN_HI]
+
+    decision, score = _verdict(p_fake, band)
 
     channels = "spatial + frequency + SRM" + (" + temporal coherence (TSC)" if use_tsc else "")
     caveat = ("" if face_ratio >= 0.6 else
               f" A face was found in only {face_ratio*100:.0f}% of sampled frames, "
               "so treat this as unreliable.")
     verdict_txt = (f"Verdict: {decision}: the probability sits inside the undecided band "
-                   f"({UNCERTAIN_LO:.2f}–{UNCERTAIN_HI:.2f}), so no side is claimed."
+                   f"({band[0]:.2f}–{band[1]:.2f}), so no side is claimed."
                    if decision == "UNCERTAIN" else
-                   f"Verdict: {decision} (certainty {score:.2f}).")
+                   f"Verdict: {decision}.")
+    cal_txt = (" The probability is calibrated on held-out Celeb-DF-v2 identities and assumes "
+               "a real and a fake upload are equally likely." if cal is not None else "")
     explanation = (
         f"FSV-Net analysed {len(cropped.frames)} sampled frames using {channels}. "
         f"Estimated probability of face-swap manipulation: {p_fake:.2f}. "
-        f"{verdict_txt}{caveat} "
-        "Trained on Celeb-DF-v2 face swaps; treat other manipulation types as untested."
+        f"{verdict_txt}{caveat}{cal_txt} "
+        "Trained on Celeb-DF-v2 face swaps; treat other manipulation types "
+        "(fully AI-generated video, lip-sync) as untested."
     )
-    details = {"p_fake": round(p_fake, 4), "face_ratio": round(face_ratio, 3),
+    details = {"p_fake": round(p_fake, 4), "p_fake_raw": round(p_raw, 4),
+               "fake_margin": round(margin, 4),
+               "face_ratio": round(face_ratio, 3),
                "use_tsc": use_tsc, "frames": len(cropped.frames),
-               "uncertain_band": [UNCERTAIN_LO, UNCERTAIN_HI]}
+               "uncertain_band": [round(band[0], 4), round(band[1], 4)]}
+    if cal is not None:
+        details["calibration"] = {k: cal[k] for k in
+                                  ("method", "a", "b", "fit_prior", "deploy_prior",
+                                   "fit_split", "test_selective_accuracy", "test_coverage")
+                                  if k in cal}
     if os.environ.get("FSV_EVIDENCE", "1") != "0":
-        panels, errors = _evidence(model, clip, small, cropped.frames, times,
-                                   decision, p_fake, use_tsc)
+        panels, errors, summary = _evidence(model, clip, small, cropped.frames, times,
+                                            decision, p_fake, use_tsc, margin,
+                                            {"p_raw": p_raw, "band": band, "cal": cal,
+                                             "face_ratio": face_ratio})
         details["panels"] = panels
         details["evidence_errors"] = errors
+        if summary:
+            details["key_findings"] = summary
     return {
         "decision": decision,
         "score": round(float(score), 4),

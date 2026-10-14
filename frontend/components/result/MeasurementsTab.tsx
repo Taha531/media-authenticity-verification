@@ -37,7 +37,7 @@ export default function MeasurementsTab({ panel }: { panel: MeasurementsPanel })
     <div className="space-y-5">
       <p className="text-sm">
         <strong className={flagged ? "text-verdict-fake" : "text-verdict-real"}>{flagged} of {items.length}</strong>{" "}
-        measurements fall outside the 5th–95th percentile range of real training videos (the shaded band).
+        measurements fall outside the 5th–95th percentile range of {panel.reference_label ?? "real training videos"} (the shaded band).
       </p>
       <ul className="divide-y divide-line">
         {items.map((it) => {

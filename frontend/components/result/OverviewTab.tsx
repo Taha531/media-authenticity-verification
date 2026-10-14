@@ -1,12 +1,13 @@
 import type { AnalyzeSuccess } from "@/lib/api";
 import CountUp from "@/components/ui/CountUp";
+import WhyCard from "./WhyCard";
 
 type Stat = { label: string; value: number; decimals: number; suffix?: string };
 
 function stats(d: Record<string, unknown>): Stat[] {
   const out: Stat[] = [];
   const n = (k: string) => (typeof d[k] === "number" && Number.isFinite(d[k]) ? (d[k] as number) : null);
-  if (n("p_fake") !== null) out.push({ label: "P(manipulated)", value: n("p_fake")! * 100, decimals: 1, suffix: "%" });
+  if (n("p_fake") !== null) out.push({ label: d.calibration ? "P(manipulated), calibrated" : "P(manipulated)", value: n("p_fake")! * 100, decimals: 1, suffix: "%" });
   if (n("frames") !== null) out.push({ label: "Frames analysed", value: n("frames")!, decimals: 0 });
   if (n("face_ratio") !== null) out.push({ label: "Frames with a face", value: n("face_ratio")! * 100, decimals: 0, suffix: "%" });
   if (n("seconds_analysed") !== null) out.push({ label: "Seconds analysed", value: n("seconds_analysed")!, decimals: 1, suffix: " s" });
@@ -28,6 +29,7 @@ export default function OverviewTab({ result }: { result: AnalyzeSuccess }) {
           frames, so the model mostly saw centre crops. Treat this verdict as unreliable.
         </p>
       )}
+      <WhyCard result={result} />
       {s.length > 0 && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {s.map((x) => (

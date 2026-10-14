@@ -190,9 +190,24 @@ be finite — never put `NaN` or `Infinity` in a panel.
 | `frames` | `frames`: list of `{"t": seconds or null, "image": base64 JPEG, "overlay": base64 RGBA PNG same size as image, "intensity": float}` | frame scrubber with a heat overlay and opacity slider |
 | `heatmap` | `z`: rectangular list of lists of floats; `x_label`, `y_label`: str | interactive heatmap with hover values |
 | `measurements` | `items`: list of `{"name", "value", "p5", "p95", "percentile", "meaning", "why"}` (`p5`/`p95`/`percentile` may be null) | bars against the 5th–95th percentile band of real data |
-| `text` | `paragraphs`: list of str | plain paragraphs |
+| `text` | `paragraphs`: list of str; optional `headings` (one str per paragraph), `register` (`"technical"` or `"plain"`), `evidence_ids` | paragraphs with optional sub-headings |
+| `bars` | `items`: list of `{"label", "value", "detail"}`; optional `signed` (bool), `value_label` | signed bars around zero (red = towards FAKE, blue = towards REAL) |
+| `timeline` | `points`: list of `{"x", "y", "label"}`; `x_label`, `y_label`; optional `signed`, `y_range`, `bands` (`[{"from","to","label"}]`), `highlight` (indices) | bar chart (signed) or line with shaded bands |
+| `regions` | `image`: base64 JPEG; `regions`: list of `{"label", "box": [x0,y0,x1,y1] in 0-1, "value", "detail", "outside"}`; optional `overlay`, `scale` (`"ratio"` or `"signed"`), `value_label` | the image with coloured boxes and a ranked list |
 
-Every panel also has `"title"` (str) and `"caption"` (str, may be empty). Base64
+Every panel also has `"title"` (str) and `"caption"` (str, may be empty), and may
+set `"tab"` (str: which result tab it appears in; panels sharing a tab are stacked)
+and `"featured"` (bool: also shown, compact, in the Overview "Why this verdict"
+card). `frames` may add a per-frame `"score"` and panel-level `"colormap"`
+(`"magma"` or `"diverging"`), `"legend"` and `"intensity_label"`; `heatmap` may add
+`"colormap"`, `"x_ticks"`, `"y_ticks"`, `"x_name"`, `"y_name"`, `"value_name"`.
+
+`details.key_findings` (optional list of short strings) feeds the numbered list in
+the Overview card. For the two explanation tabs, build both registers from one fact
+list with `plugin_template/narrate.py` (copy it into your plugin) so the technical
+and plain-English text can never disagree. A `calibration.json` next to the
+weights (see `plugin_template/calib.py`) switches a plugin from fixed thresholds to
+a calibrated probability and a validation-fitted abstention band. Base64
 strings carry no `data:` prefix. Example:
 
 ```python

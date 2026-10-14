@@ -25,3 +25,5 @@ backend/models/*.zip
 .reticle/
 .reticle-setup-crash.log
 backend/logs/
+# model release zips (install via Admin -> Replace; stored in Supabase Storage, not git)
+/release/

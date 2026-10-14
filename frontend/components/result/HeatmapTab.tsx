@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- base64 frames from the API, not optimisable */
 import { useEffect, useState } from "react";
 import type { FramesPanel } from "@/lib/panels";
-import { MAGMA_CSS } from "@/lib/colormap";
+import { DIVERGING_CSS, MAGMA_CSS } from "@/lib/colormap";
 
 export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
   const frames = panel.frames;
@@ -19,28 +19,30 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
   }, [playing, frames.length]);
 
   const f = frames[i];
-  const multi = frames.length > 1;     // a video; one frame = a single image
-  const maxIntensity = Math.max(...frames.map((x) => x.intensity), 1e-9);
+  const maxIntensity = Math.max(...frames.map((x) => Math.abs(x.intensity)), 1e-9);
+  const div = panel.colormap === "diverging";
+  const legend = panel.legend ?? ["low influence", "high influence"];
+  const hasScore = frames.some((x) => typeof x.score === "number");
+  const maxScore = Math.max(...frames.map((x) => Math.abs(x.score ?? 0)), 1e-9);
+  const single = frames.length === 1;
   const step = (d: number) => { setPlaying(false); setI((x) => (x + d + frames.length) % frames.length); };
 
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <figure className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-xl bg-black">
-          <img src={`data:image/jpeg;base64,${f.image}`} alt={multi ? `Face crop, frame ${i + 1} of ${frames.length}` : "Analysed image"}
-               className="absolute inset-0 h-full w-full object-contain" />
+          <img src={`data:image/jpeg;base64,${f.image}`} alt={single ? "Analysed image" : `Face crop, frame ${i + 1} of ${frames.length}`}
+               className="absolute inset-0 h-full w-full object-cover" />
           <img src={`data:image/png;base64,${f.overlay}`} alt="" aria-hidden="true"
-               className="absolute inset-0 h-full w-full object-contain transition-opacity duration-150"
+               className="absolute inset-0 h-full w-full object-cover transition-opacity duration-150"
                style={{ opacity }} />
-          {multi && (
-            <figcaption className="num chip absolute left-2 top-2 bg-black/60 text-white">
-              frame {i + 1}/{frames.length}{f.t !== null ? ` · ${f.t.toFixed(2)} s` : ""}
-            </figcaption>
-          )}
+          <figcaption className="num chip absolute left-2 top-2 bg-black/60 text-white">
+            {single ? "image as the model saw it" : <>frame {i + 1}/{frames.length}{f.t !== null ? ` · ${f.t.toFixed(2)} s` : ""}</>}
+          </figcaption>
         </figure>
 
         <div className="space-y-5">
-          {multi && <div className="flex items-center gap-2">
+          {!single && <div className="flex items-center gap-2">
             <button type="button" className="btn-ghost focus-ring px-3" onClick={() => step(-1)} aria-label="Previous frame">‹</button>
             <button type="button" className="btn-secondary focus-ring flex-1" onClick={() => setPlaying((p) => !p)}>
               {playing ? "Pause" : "Play"}
@@ -54,18 +56,31 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
                    className="mt-2 w-full accent-brand-orange" />
           </label>
           <div className="text-sm">
-            <div className="font-semibold">{multi ? "Heat on this frame" : "Heat over the image"}</div>
-            <div className="num text-2xl font-bold">{(f.intensity * 100).toFixed(1)}%</div>
-            <div className="text-xs text-ink-muted">mean heat value{multi ? "; frames share one scale" : ""}</div>
+            <div className="font-semibold">{single ? "Strongest square" : "Heat on this frame"}</div>
+            <div className="num text-2xl font-bold">
+              {panel.intensity_label ? f.intensity.toFixed(2) : `${(f.intensity * 100).toFixed(1)}%`}
+            </div>
+            <div className="text-xs text-ink-muted">{panel.intensity_label ?? "mean Grad-CAM value; frames share one scale"}</div>
           </div>
+          {hasScore && typeof f.score === "number" && (
+            <div className="text-sm">
+              <div className="font-semibold">This frame&rsquo;s push on the verdict</div>
+              <div className={`num text-2xl font-bold ${f.score >= 0 ? "text-evid-fake" : "text-evid-real"}`}>
+                {f.score > 0 ? "+" : ""}{f.score.toFixed(2)}
+              </div>
+              <div className="text-xs text-ink-muted">
+                {f.score >= 0 ? "towards FAKE" : "towards REAL"}: measured by replacing this frame with its neighbour and re-scoring
+              </div>
+            </div>
+          )}
           <div>
-            <div className="h-2.5 rounded-full" style={{ background: MAGMA_CSS }} aria-hidden="true" />
-            <div className="mt-1 flex justify-between text-xs text-ink-muted"><span>low influence</span><span>high influence</span></div>
+            <div className="h-2.5 rounded-full" style={{ background: div ? DIVERGING_CSS : MAGMA_CSS }} aria-hidden="true" />
+            <div className="mt-1 flex justify-between text-xs text-ink-muted"><span>{legend[0]}</span><span>{legend[1]}</span></div>
           </div>
         </div>
       </div>
 
-      {multi && <div className="flex gap-2 overflow-x-auto pb-2" role="listbox" aria-label="Frames">
+      {!single && <div className="flex gap-2 overflow-x-auto pb-2" role="listbox" aria-label="Frames">
         {frames.map((fr, k) => (
           <button
             key={k}
@@ -81,12 +96,24 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
               <img src={`data:image/png;base64,${fr.overlay}`} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" />
             </span>
             <span className="block h-1 bg-surface-muted">
-              <span className="block h-full bg-brand-orange" style={{ width: `${(fr.intensity / maxIntensity) * 100}%` }} />
+              <span className="block h-full bg-brand-orange" style={{ width: `${(Math.abs(fr.intensity) / maxIntensity) * 100}%` }} />
             </span>
+            {hasScore && typeof fr.score === "number" && (
+              <span className="relative block h-1.5 bg-surface-muted" title={`push ${fr.score.toFixed(2)}`}>
+                <span className={`absolute inset-y-0 ${fr.score >= 0 ? "left-1/2 bg-evid-fake" : "right-1/2 bg-evid-real"}`}
+                      style={{ width: `${(Math.abs(fr.score) / maxScore) * 50}%` }} />
+              </span>
+            )}
             <span className="sr-only">Frame {k + 1}</span>
           </button>
         ))}
       </div>}
+      {!single && hasScore && (
+        <p className="text-xs text-ink-muted">
+          Under each thumbnail: orange = Grad-CAM heat; the second bar = that frame&rsquo;s measured push
+          (<span className="text-evid-fake">right/red towards FAKE</span>, <span className="text-evid-real">left/blue towards REAL</span>).
+        </p>
+      )}
       {panel.caption && <p className="text-sm text-ink-muted">{panel.caption}</p>}
     </div>
   );
