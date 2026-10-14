@@ -5,8 +5,6 @@ chosen by LLM_BASE_URL / LLM_API_KEY / LLM_MODEL. The model never sees the media
 it only rewrites the facts extracted here, and is told not to add any."""
 from __future__ import annotations
 
-import time
-
 import httpx
 
 from .config import settings
@@ -25,7 +23,10 @@ SYSTEM_PROMPT = (
     "(words joined by underscores), and no terms like SRM, TSC, Grad-CAM, percentile, p_fake "
     "or certainty score. Describe each finding in everyday words using its 'in_plain_words' "
     "and 'compared_to_real_videos' fields. Write numbers as digits, rounded to whole "
-    "percentages (for example 41%)."
+    "percentages (for example 41%). For images, 'evidence' lists each property the model "
+    "measured, which way it pushed the verdict, and what the probability would have been if "
+    "that property were typical: explain the properties that moved it most, and name the "
+    "image region in 'strongest_region' that the heatmap marked."
 )
 
 # Everyday wording for the video model's temporal measurements (tsc_descriptors_np).
@@ -53,7 +54,8 @@ HOW_IT_WORKS = {
     "image": ("Resizes and re-compresses the image the same way as during training, then takes 41 "
               "measurements of its frequency patterns (how detail is spread from coarse to fine) "
               "and its micro-texture. Generated or edited images often leave unusual patterns "
-              "there. A small neural network turns the 41 measurements into a probability."),
+              "there. A small neural network turns the 41 measurements into a probability. A "
+              "heatmap is made by blurring each region in turn and re-running the model."),
     "audio": ("Listens to the first four seconds of speech with an anti-spoofing network trained "
               "on voices from modern text-to-speech generators. It looks for fine patterns in the "
               "sound wave that synthetic voices leave behind and real recordings do not."),
@@ -67,7 +69,7 @@ def _compared(pct) -> str:
             else f"lower than {100 - pct:.0f}% of real videos")
 
 DETAIL_KEYS = ("p_fake", "face_ratio", "frames", "uncertain_band", "seconds_analysed",
-               "clip_seconds", "fake_threshold", "real_threshold")
+               "clip_seconds", "fake_threshold", "real_threshold", "evidence", "strongest_region")
 
 
 class AIUnavailable(Exception):
@@ -95,7 +97,9 @@ def facts(result: dict) -> dict:
                 and not (i["p5"] <= i["value"] <= i["p95"])
             ]
         elif p.get("type") == "frames":
-            f["heatmaps"] = ("Grad-CAM heatmaps were produced showing which face regions "
+            f["heatmaps"] = ("A heatmap shows which regions of the image most influenced the score"
+                             if result.get("media_type") == "image" else
+                             "Grad-CAM heatmaps were produced showing which face regions "
                              "most influenced the score")
     return f
 
@@ -105,7 +109,6 @@ def explain(result: dict) -> dict:
         raise AIUnavailable("No AI provider is configured (set LLM_API_KEY in backend/.env).")
     import json
     payload = {
-        "model": settings.llm_model,
         "temperature": 0.3,
         **({"reasoning_effort": settings.llm_reasoning_effort} if settings.llm_reasoning_effort else {}),
         "messages": [
@@ -113,13 +116,14 @@ def explain(result: dict) -> dict:
             {"role": "user", "content": json.dumps(facts(result), ensure_ascii=False)},
         ],
     }
-    for attempt in range(2):                      # one retry on "busy" / rate-limit answers
+    # LLM_MODEL may list fallbacks ("a,b"): free-tier quotas are per model, so a
+    # rate-limited or busy model (429/503) hands over to the next one.
+    for model in [m.strip() for m in settings.llm_model.split(",") if m.strip()]:
         r = httpx.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions",
                        headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-                       json=payload, timeout=90)
-        if r.status_code not in (429, 503) or attempt:
+                       json={**payload, "model": model}, timeout=90)
+        if r.status_code not in (429, 503):
             break
-        time.sleep(2)
     r.raise_for_status()
     text = r.json()["choices"][0]["message"]["content"].strip()
-    return {"text": text, "model": settings.llm_model}
+    return {"text": text, "model": model}

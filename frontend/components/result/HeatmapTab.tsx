@@ -19,6 +19,7 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
   }, [playing, frames.length]);
 
   const f = frames[i];
+  const multi = frames.length > 1;     // a video; one frame = a single image
   const maxIntensity = Math.max(...frames.map((x) => x.intensity), 1e-9);
   const step = (d: number) => { setPlaying(false); setI((x) => (x + d + frames.length) % frames.length); };
 
@@ -26,24 +27,26 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <figure className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-xl bg-black">
-          <img src={`data:image/jpeg;base64,${f.image}`} alt={`Face crop, frame ${i + 1} of ${frames.length}`}
-               className="absolute inset-0 h-full w-full object-cover" />
+          <img src={`data:image/jpeg;base64,${f.image}`} alt={multi ? `Face crop, frame ${i + 1} of ${frames.length}` : "Analysed image"}
+               className="absolute inset-0 h-full w-full object-contain" />
           <img src={`data:image/png;base64,${f.overlay}`} alt="" aria-hidden="true"
-               className="absolute inset-0 h-full w-full object-cover transition-opacity duration-150"
+               className="absolute inset-0 h-full w-full object-contain transition-opacity duration-150"
                style={{ opacity }} />
-          <figcaption className="num chip absolute left-2 top-2 bg-black/60 text-white">
-            frame {i + 1}/{frames.length}{f.t !== null ? ` · ${f.t.toFixed(2)} s` : ""}
-          </figcaption>
+          {multi && (
+            <figcaption className="num chip absolute left-2 top-2 bg-black/60 text-white">
+              frame {i + 1}/{frames.length}{f.t !== null ? ` · ${f.t.toFixed(2)} s` : ""}
+            </figcaption>
+          )}
         </figure>
 
         <div className="space-y-5">
-          <div className="flex items-center gap-2">
+          {multi && <div className="flex items-center gap-2">
             <button type="button" className="btn-ghost focus-ring px-3" onClick={() => step(-1)} aria-label="Previous frame">‹</button>
             <button type="button" className="btn-secondary focus-ring flex-1" onClick={() => setPlaying((p) => !p)}>
               {playing ? "Pause" : "Play"}
             </button>
             <button type="button" className="btn-ghost focus-ring px-3" onClick={() => step(1)} aria-label="Next frame">›</button>
-          </div>
+          </div>}
           <label className="block text-sm font-semibold">
             Overlay opacity <span className="num text-ink-muted">{Math.round(opacity * 100)}%</span>
             <input type="range" min={0} max={1} step={0.05} value={opacity}
@@ -51,9 +54,9 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
                    className="mt-2 w-full accent-brand-orange" />
           </label>
           <div className="text-sm">
-            <div className="font-semibold">Heat on this frame</div>
+            <div className="font-semibold">{multi ? "Heat on this frame" : "Heat over the image"}</div>
             <div className="num text-2xl font-bold">{(f.intensity * 100).toFixed(1)}%</div>
-            <div className="text-xs text-ink-muted">mean Grad-CAM value; frames share one scale</div>
+            <div className="text-xs text-ink-muted">mean heat value{multi ? "; frames share one scale" : ""}</div>
           </div>
           <div>
             <div className="h-2.5 rounded-full" style={{ background: MAGMA_CSS }} aria-hidden="true" />
@@ -62,7 +65,7 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-2" role="listbox" aria-label="Frames">
+      {multi && <div className="flex gap-2 overflow-x-auto pb-2" role="listbox" aria-label="Frames">
         {frames.map((fr, k) => (
           <button
             key={k}
@@ -83,7 +86,7 @@ export default function HeatmapTab({ panel }: { panel: FramesPanel }) {
             <span className="sr-only">Frame {k + 1}</span>
           </button>
         ))}
-      </div>
+      </div>}
       {panel.caption && <p className="text-sm text-ink-muted">{panel.caption}</p>}
     </div>
   );

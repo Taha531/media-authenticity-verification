@@ -60,8 +60,8 @@ function drawWatermark(doc: jsPDF, text: string) {
   doc.setFont("helvetica", "normal").setTextColor(0);
 }
 
-/** Composite a Grad-CAM frame (face + heat overlay) into one JPEG data URL. */
-async function compositeFrame(image: string, overlay: string): Promise<string | null> {
+/** Composite a heatmap frame (image + heat overlay) into one JPEG data URL, with its size. */
+async function compositeFrame(image: string, overlay: string): Promise<{ url: string; w: number; h: number } | null> {
   try {
     const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
@@ -81,7 +81,7 @@ async function compositeFrame(image: string, overlay: string): Promise<string | 
     g.drawImage(base, 0, 0);
     g.globalAlpha = 0.65;
     g.drawImage(heat, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.9);
+    return { url: c.toDataURL("image/jpeg", 0.9), w: c.width, h: c.height };
   } catch {
     return null;
   }
@@ -235,8 +235,16 @@ export async function downloadReportPdf(
       : Array.from({ length: 8 }, (_, k) => all[Math.round((k * (all.length - 1)) / 7)]);
     const top = all.reduce((b, f) => (f.intensity > b.intensity ? f : b));
     const imgs = await Promise.all(pick.map((f) => compositeFrame(f.image, f.overlay)));
-    if (imgs.some(Boolean)) {
-      heading("Grad-CAM heatmaps (where the model looked)");
+    if (pick.length === 1 && imgs[0]) {        // a single image: one large overlay at its own aspect
+      heading(frames.title);
+      const img = imgs[0];
+      const k = Math.min((PAGE_W - MARGIN * 2) / img.w, 320 / img.h);
+      ensure(img.h * k + 10);
+      doc.addImage(img.url, "JPEG", MARGIN, y, img.w * k, img.h * k);
+      y += img.h * k + 10;
+      if (frames.caption) para(frames.caption, 9);
+    } else if (imgs.some(Boolean)) {
+      heading(frames.title);
       const cols = 4;
       const gap = 10;
       const cell = (PAGE_W - MARGIN * 2 - gap * (cols - 1)) / cols;
@@ -245,7 +253,7 @@ export async function downloadReportPdf(
         if (!img) continue;
         if (k % cols === 0) ensure(cell + 26);
         const x = MARGIN + (k % cols) * (cell + gap);
-        doc.addImage(img, "JPEG", x, y, cell, cell);
+        doc.addImage(img.url, "JPEG", x, y, cell, cell);
         if (pick[k] === top) {                 // outline the strongest frame
           doc.setDrawColor(234, 127, 38).setLineWidth(2).rect(x, y, cell, cell);
         }
