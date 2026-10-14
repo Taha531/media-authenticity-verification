@@ -5,10 +5,21 @@ from .store import ModelRow
 
 TABLE = "models"
 
+# create_client builds gotrue/postgrest/httpx clients and is slow (seconds); a new
+# SupabaseStore is made per request, so reuse the underlying client across requests.
+_CLIENTS: dict = {}
+
+
+def _client(url: str, key: str):
+    c = _CLIENTS.get((url, key))
+    if c is None:
+        c = _CLIENTS[(url, key)] = create_client(url, key)
+    return c
+
 
 class SupabaseStore:
     def __init__(self, url: str, key: str):
-        self.client = create_client(url, key)
+        self.client = _client(url, key)
 
     def _row(self, d: dict) -> ModelRow:
         return ModelRow(id=d["id"], name=d["name"], media_type=d["media_type"],
