@@ -121,11 +121,18 @@ def explain(result: dict) -> dict:
         ],
     }
     # LLM_MODEL may list fallbacks ("a,b"): free-tier quotas are per model, so a
-    # rate-limited or busy model (429/503) hands over to the next one.
-    for model in [m.strip() for m in settings.llm_model.split(",") if m.strip()]:
-        r = httpx.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                       headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-                       json={**payload, "model": model}, timeout=90)
+    # rate-limited or busy model (429/503) hands over to the next one. So does a
+    # dropped connection, which this laptop's network produces now and then.
+    models = [m.strip() for m in settings.llm_model.split(",") if m.strip()]
+    for i, model in enumerate(models):
+        try:
+            r = httpx.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                           headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                           json={**payload, "model": model}, timeout=90)
+        except (httpx.ConnectError, httpx.RemoteProtocolError):
+            if i == len(models) - 1:
+                raise
+            continue
         if r.status_code not in (429, 503):
             break
     r.raise_for_status()

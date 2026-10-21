@@ -101,7 +101,7 @@ async def analyze(file: UploadFile = File(...), job_id: str | None = Form(defaul
                   "message": f"analysis failed: {type(e).__name__}: {e}"}
     finally:
         tmp_path.unlink(missing_ok=True)
-    outcome = result.get("decision") or f"error {result.get('error')}"
+    outcome = result.get("decision") or f"error {result.get('error')}: {str(result.get('message', ''))[:500]}"
     _job_progress(job_id, 1.0, f"Finished: {outcome}")
     with JOBS_LOCK:
         if job_id in JOBS:

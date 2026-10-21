@@ -155,7 +155,9 @@ def _evidence(model, clip, small, crops256, times, decision, p_fake, use_tsc, ma
         errors.append(f"Branch attribution unavailable: {type(e).__name__}: {e}")
     try:
         _progress(0.78, "Blurring face regions to see which ones matter")
-        occ = xai.region_occlusion(model, small, normalise, margin, cams)
+        occ = xai.region_occlusion(
+            model, small, normalise, margin, cams,
+            on_step=lambda i, n: _progress(0.78 + 0.10 * i / n, f"Blurred {i} of {n} face regions"))
         # the boxes are blurred in every frame, so draw them on a typical frame
         # (the middle one), not on an outlier such as a scene cut
         k = len(small) // 2
