@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${BACKEND}/api/:path*` }];
   },
   experimental: {
-    proxyTimeout: 600_000, // video analysis on CPU can exceed the 30 s default
+    proxyTimeout: 1_200_000, // video on CPU can exceed the 30 s default; "every model" mode runs several in turn
     proxyClientMaxBodySize: "500mb", // default 10 MB silently truncates video uploads
   },
 };

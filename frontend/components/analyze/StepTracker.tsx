@@ -36,6 +36,7 @@ export default function StepTracker({ jobId, done }: { jobId: string; done: bool
     let shownPct = 0;
     let modelAt: number | null = null;          // ms when the model started
     let base: number | null = null;             // bar position when the first fraction arrived
+    let lastF: number | null = null, fAt = 0;   // last reported fraction and when it changed
     const id = setInterval(() => {
       const ms = performance.now() - t0;
       const lv = liveRef.current;
@@ -44,7 +45,13 @@ export default function StepTracker({ jobId, done }: { jobId: string; done: bool
       let target;
       if (lv?.fraction != null) {
         base ??= shownPct;
-        target = base + (99 - base) * lv.fraction;
+        if (lv.fraction !== lastF) { lastF = lv.fraction; fAt = ms; }
+        let f = lv.fraction;
+        // every-model mode prefixes "[i/n]": creep toward the end of model i's share of
+        // the bar while a model that reports no progress of its own is running
+        const seg = /^\[(\d+)\/(\d+)\]/.exec(lv.lines.at(-1)?.msg ?? "");
+        if (seg) f += (Number(seg[1]) / Number(seg[2]) - f) * 0.9 * (1 - Math.exp(-(ms - fAt) / TAU_MS));
+        target = base + (99 - base) * f;
       } else if (modelAt == null) {
         target = 25 * (1 - Math.exp(-ms / 2000));
       } else {
