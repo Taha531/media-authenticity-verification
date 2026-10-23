@@ -27,3 +27,4 @@ backend/models/*.zip
 backend/logs/
 # model release zips (install via Admin -> Replace; stored in Supabase Storage, not git)
 /release/
+/plugin_zips/
