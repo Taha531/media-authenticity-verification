@@ -48,7 +48,7 @@ def _parse_progress(line: str) -> tuple[float | None, str]:
 
 
 def run_plugin(plugin_dir: Path, input_path: Path,
-               extra_env: dict | None = None, timeout: int = 600,
+               extra_env: dict | None = None, timeout: int = 1800,
                on_progress=None) -> dict:
     """Run a plugin in a subprocess. Stderr lines starting with '[progress] ' are passed
     live to on_progress(fraction | None, message); other stderr is kept for errors."""
