@@ -59,8 +59,14 @@ def run_plugin(plugin_dir: Path, input_path: Path,
     env["PYTHONUNBUFFERED"] = "1"       # progress lines arrive as they are written
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
-    # python.exe even when the server runs under pythonw.exe; no console window on Windows
-    exe = sys.executable.replace("pythonw.exe", "python.exe")
+    # PLUGIN_PYTHON_<MEDIA> in .env picks another interpreter for that media type (e.g. a
+    # CUDA-enabled Python for video); else python.exe even when the server runs under pythonw.exe
+    try:
+        media = json.loads((Path(plugin_dir) / "manifest.json").read_text(encoding="utf-8"))["media_type"]
+    except Exception:
+        media = ""
+    exe = (os.environ.get(f"PLUGIN_PYTHON_{media.upper()}")
+           or sys.executable.replace("pythonw.exe", "python.exe"))
     proc = subprocess.Popen(
         [exe, "-m", "app.run_plugin", str(plugin_dir), str(input_path)],
         cwd=str(backend_root), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

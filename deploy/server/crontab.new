@@ -1,0 +1,2 @@
+@reboot /home/isfcr/mediaauth/mediaauth-guard.sh
+*/5 * * * * /home/isfcr/mediaauth/mediaauth-guard.sh

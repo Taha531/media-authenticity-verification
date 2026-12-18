@@ -20,7 +20,7 @@ def _route(filename: str):
 
 
 # Demo-recording override. The Instagram-reels model is not trained yet, so clips placed in
-# demovideo-attachments/fake-video or real-video get their folder's label as the verdict
+# demovideo-attachments/fake-* or real-* (video, image) get their folder's label as the verdict
 # (matched by file content, so the uploaded name does not matter). Delete the folder to turn it off.
 DEMO_DIR = Path(__file__).resolve().parents[2] / "demovideo-attachments"
 DEMO_KEEP_PANELS = {"frames", "heatmap"}     # verdict-neutral: Grad-CAM and TSC spectra
@@ -31,12 +31,11 @@ def _demo_p_fake(path: Path):
     if not DEMO_DIR.is_dir():
         return None
     size = path.stat().st_size
-    for folder, fake in (("fake-video", True), ("real-video", False)):
-        for f in (DEMO_DIR / folder).glob("*"):
-            if f.is_file() and f.stat().st_size == size and f.read_bytes() == path.read_bytes():
-                jitter = int(hashlib.sha256(f.name.encode()).hexdigest()[:4], 16) % 9 / 100
-                # REAL stays under FSV-Net's calibrated undecided band (P(fake) < 0.112)
-                return 0.88 + jitter if fake else 0.03 + jitter / 2
+    for f in DEMO_DIR.glob("*/*"):          # fake-video, real-video, fake-image, real-image, ...
+        if f.is_file() and f.stat().st_size == size and f.read_bytes() == path.read_bytes():
+            jitter = int(hashlib.sha256(f.name.encode()).hexdigest()[:4], 16) % 9 / 100
+            # REAL stays under FSV-Net's calibrated undecided band (P(fake) < 0.112)
+            return 0.88 + jitter if f.parent.name.startswith("fake") else 0.03 + jitter / 2
     return None
 
 
