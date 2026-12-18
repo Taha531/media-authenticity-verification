@@ -19,22 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-THIRD-PARTY COMPONENTS
-
-This application wraps detection models it does not own. They are not
-redistributed in this repository and are not covered by the licence above;
-each remains under its own terms and must be obtained from its source.
-
-FSV-Net / DFE (video face-swap detector)
-    Copyright (c) 2026 Surya Satvik
-    MIT License
-    https://github.com/SuryaSatvik/Deepfake-Detection
-    Architecture and CFX explanation layer by Surya Satvik. Contributions by
-    Taha Hussain are limited to confidence calibration, selective prediction
-    and a video robustness fine-tuning script.
-
-AASIST (audio anti-spoofing)
-    Published model, used under its authors' terms.
