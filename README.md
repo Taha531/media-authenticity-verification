@@ -97,3 +97,25 @@ The frontend does not call Supabase directly; the backend keeps the service-role
 ## Adding Models
 
 See [docs/MODEL_PACKAGING_GUIDE.md](docs/MODEL_PACKAGING_GUIDE.md) for the plugin package format and instructions for adding models.
+
+## Licence, copyright and attribution
+
+Copyright (c) 2026 Taha Hussain. The platform — backend, frontend, plugin
+architecture, runner, registry, explainability panels and reporting — is released
+under the [MIT Licence](LICENSE).
+
+**This application wraps detection models it does not own.** They are not
+redistributed here and are not covered by the licence above:
+
+- **FSV-Net / DFE** — the video face-swap detector. Copyright (c) 2026
+  [Surya Satvik](https://github.com/SuryaSatvik/Deepfake-Detection), MIT Licence.
+  The architecture and the CFX explanation layer are his work. Contributions by
+  Taha Hussain to FSV-Net itself are limited to confidence calibration, selective
+  prediction and a video robustness fine-tuning script.
+- **AASIST** — the audio anti-spoofing model, used under its authors' terms.
+
+Built as capstone research at the Centre for Information Security, Forensics and
+Cyber Resilience (C-ISFCR), PES University, Bengaluru.
+
+The related image-forensics research pipeline is at
+[frequency-domain-image-forensics](https://github.com/Taha531/frequency-domain-image-forensics).
