@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { getProgress, type Progress } from "@/lib/api";
 
@@ -12,6 +12,7 @@ export default function StepTracker({ jobId, done }: { jobId: string; done: bool
   const [pct, setPct] = useState(0);
   const [live, setLive] = useState<Progress | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const liveRef = useRef<Progress | null>(null);   // latest poll, read by the ticker without restarting it
 
   // poll the backend for live progress
   useEffect(() => {
@@ -19,28 +20,49 @@ export default function StepTracker({ jobId, done }: { jobId: string; done: bool
     let stop = false;
     const poll = () =>
       getProgress(jobId)
-        .then((p) => { if (!stop && p) setLive(p); })
+        .then((p) => { if (!stop && p) { liveRef.current = p; setLive(p); } })
         .catch(() => { /* server busy or unreachable: keep the estimate */ });
     const id = setInterval(poll, 500);
     poll();
     return () => { stop = true; clearInterval(id); };
   }, [jobId]);
 
-  // advance the bar: real fraction when the model reports one, else a time estimate; never backwards
+  // advance the bar, never backwards. Upload + routing ease toward 25%; once the model is
+  // running, its reported fraction fills the rest of the bar, or a time estimate does when
+  // it reports none. One timer for the whole run: each poll returns a new object, so
+  // depending on `live` here restarted t0 every 500 ms and froze the estimate near 4%.
   useEffect(() => {
     const t0 = performance.now();
+    let shownPct = 0;
+    let modelAt: number | null = null;          // ms when the model started
+    let base: number | null = null;             // bar position when the first fraction arrived
+    let lastF: number | null = null, fAt = 0;   // last reported fraction and when it changed
     const id = setInterval(() => {
       const ms = performance.now() - t0;
+      const lv = liveRef.current;
+      // backend/app/analyze.py logs "Running <model name>" as it hands over to the model
+      if (modelAt == null && lv?.lines.some((l) => l.msg.startsWith("Running "))) modelAt = ms;
+      let target;
+      if (lv?.fraction != null) {
+        base ??= shownPct;
+        if (lv.fraction !== lastF) { lastF = lv.fraction; fAt = ms; }
+        let f = lv.fraction;
+        // every-model mode prefixes "[i/n]": creep toward the end of model i's share of
+        // the bar while a model that reports no progress of its own is running
+        const seg = /^\[(\d+)\/(\d+)\]/.exec(lv.lines.at(-1)?.msg ?? "");
+        if (seg) f += (Number(seg[1]) / Number(seg[2]) - f) * 0.9 * (1 - Math.exp(-(ms - fAt) / TAU_MS));
+        target = base + (99 - base) * f;
+      } else if (modelAt == null) {
+        target = 25 * (1 - Math.exp(-ms / 2000));
+      } else {
+        target = 25 + 70 * (1 - Math.exp(-(ms - modelAt) / TAU_MS));
+      }
+      shownPct = Math.max(shownPct, Math.min(target, 99));
       setElapsed(ms);
-      setPct((prev) => {
-        const target = live?.fraction != null
-          ? 25 + 70 * live.fraction                 // upload + routing done; model owns the rest
-          : 95 * (1 - Math.exp(-ms / TAU_MS));
-        return Math.max(prev, Math.min(target, 99));
-      });
+      setPct(shownPct);
     }, 100);
     return () => clearInterval(id);
-  }, [live]);
+  }, []);
 
   const shown = done ? 100 : pct;
   const lines = live?.lines ?? [];

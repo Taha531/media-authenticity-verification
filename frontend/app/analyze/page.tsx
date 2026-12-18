@@ -6,10 +6,11 @@ import FilePreview from "@/components/analyze/FilePreview";
 import StepTracker from "@/components/analyze/StepTracker";
 import ResultHeader from "@/components/analyze/ResultHeader";
 import ErrorCard from "@/components/analyze/ErrorCard";
-import { analyze, explainAI, isError, type AIState, type AnalyzeResult } from "@/lib/api";
+import { analyze, analyzeAll, explainAI, isAll, isError, type AIState, type AnalyzeResult } from "@/lib/api";
 import AIExplanation from "@/components/analyze/AIExplanation";
 import { takePendingFile } from "@/lib/pendingUpload";
 import ResultTabs from "@/components/result/ResultTabs";
+import ModelComparison, { fusionAsResult } from "@/components/analyze/ModelComparison";
 
 const ERROR_TITLE: Record<string, string> = {
   unsupported_type: "Unsupported file type",
@@ -26,6 +27,7 @@ export default function AnalyzePage() {
   const [finishing, setFinishing] = useState(false);
   const [jobId, setJobId] = useState("");
   const [ai, setAi] = useState<AIState>({ status: "idle" });
+  const [everyModel, setEveryModel] = useState(false);   // run all models + fusion
   const runId = useRef(0);            // ignores an AI reply that arrives after a newer run
   const started = useRef(false);
 
@@ -42,7 +44,7 @@ export default function AnalyzePage() {
     const t0 = performance.now();
     let res: AnalyzeResult;
     try {
-      res = await analyze(f, job);
+      res = await (everyModel ? analyzeAll : analyze)(f, job);
     } catch {
       res = { error: "network", message: "Could not reach the analysis server. Is the backend running on port 8000?" };
     }
@@ -52,9 +54,11 @@ export default function AnalyzePage() {
     setFinishing(false);
     setBusy(false);
     setResult(res);
-    if (!isError(res)) {
+    // the AI summary explains one model's evidence: the default model's, in every-model mode
+    const forAI = isError(res) ? null : isAll(res) ? res.primary : res;
+    if (forAI) {
       setAi({ status: "loading" });
-      explainAI(res)
+      explainAI(forAI)
         .then((r) => { if (runId.current === id) setAi({ status: "ok", ...r }); })
         .catch((e: Error) => { if (runId.current === id) setAi({ status: "error", message: e.message }); });
     }
@@ -89,6 +93,17 @@ export default function AnalyzePage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-6">
               <UploadZone onPick={run} disabled={busy} />
+              <label className="flex cursor-pointer items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-orange" checked={everyModel}
+                       disabled={busy} onChange={(e) => setEveryModel(e.target.checked)} />
+                <span>
+                  <span className="font-semibold">Run every model and fuse the verdicts</span>
+                  <span className="block text-ink-muted">
+                    Each installed model for this media type runs in turn, then a majority vote gives one
+                    verdict. Slower: the time adds up across models.
+                  </span>
+                </span>
+              </label>
               {busy && <StepTracker jobId={jobId} done={finishing} />}
             </div>
             {file && <FilePreview file={file} />}
@@ -96,6 +111,19 @@ export default function AnalyzePage() {
         )}
         {result && (isError(result) ? (
           <ErrorCard title={ERROR_TITLE[result.error] ?? "No verdict"} message={result.message} onReset={reset} />
+        ) : isAll(result) ? (
+          <>
+            <ResultHeader result={fusionAsResult(result)} file={file} fileName={file?.name ?? "file"} elapsedMs={elapsed}
+              aiText={ai.status === "ok" ? ai.text : undefined} onReset={reset} />
+            <ModelComparison result={result} />
+            {result.primary && (
+              <>
+                <h2 className="pt-4 text-xl font-extrabold">Evidence from the default model: {result.primary.model}</h2>
+                <AIExplanation state={ai} />
+                <ResultTabs result={result.primary} />
+              </>
+            )}
+          </>
         ) : (
           <>
             <ResultHeader result={result} file={file} fileName={file?.name ?? "file"} elapsedMs={elapsed}

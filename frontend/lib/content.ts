@@ -98,7 +98,8 @@ export const MODEL_COPY: Record<
     input:
       "Image resized to 256 px and JPEG-normalised; 41 DCT, FFT and texture features feed an MLP.",
     limits: [
-      "About 72% accurate (AUC 0.80) on its test set: an indicator, not proof.",
+      "AUC 0.57 on images whose near-duplicates were kept out of training: a weak indicator, not proof.",
+      "A random split scores AUC 0.80, but only because 18% of its test images have near-copies in training.",
     ],
   },
   audio: {

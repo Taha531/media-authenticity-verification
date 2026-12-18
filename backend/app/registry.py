@@ -127,13 +127,18 @@ class Registry:
                  "accepts": r.accepts, "enabled": r.enabled, "is_default": r.is_default}
                 for r in self.store.list_rows()]
 
-    def default_for(self, media_type: str) -> dict | None:
+    def enabled_for(self, media_type: str) -> list[dict]:
+        """Every enabled model for this media type, the default first."""
+        out = []
         for r in self.store.list_rows():
-            if r.media_type == media_type and r.is_default and r.enabled:
+            if r.media_type == media_type and r.enabled:
                 pdir = Path(r.plugin_dir)
                 if not pdir.exists():
                     pdir = self.plugins_dir / r.id
-                return {"id": r.id, "name": r.name, "media_type": r.media_type,
-                        "path": pdir, "weights": pdir / r.weights_file,
-                        "entrypoint": r.entrypoint}
-        return None
+                out.append({"id": r.id, "name": r.name, "media_type": r.media_type,
+                            "path": pdir, "weights": pdir / r.weights_file,
+                            "entrypoint": r.entrypoint, "is_default": r.is_default})
+        return sorted(out, key=lambda p: not p["is_default"])
+
+    def default_for(self, media_type: str) -> dict | None:
+        return next((p for p in self.enabled_for(media_type) if p["is_default"]), None)

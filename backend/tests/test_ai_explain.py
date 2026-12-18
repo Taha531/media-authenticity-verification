@@ -55,3 +55,24 @@ def test_explain_returns_provider_text(client, monkeypatch):
     r = c.post("/api/explain", json={"result": RESULT})
     assert r.status_code == 200 and r.json()["text"] == "Plain words."
     assert sent["url"].endswith("/chat/completions") and "AAAA" not in str(sent["body"])
+
+
+def test_explain_dropped_connection_falls_back_to_next_model(client, monkeypatch):
+    c, config = client
+    config.settings.llm_api_key = "k"
+    config.settings.llm_model = "first,second"
+    import app.ai_explain as ai
+
+    class Resp:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "ok"}}]}
+
+    def fake_post(url, headers, json, timeout):
+        if json["model"] == "first":
+            raise ai.httpx.ConnectError("[WinError 10054] forcibly closed")
+        return Resp()
+
+    monkeypatch.setattr(ai.httpx, "post", fake_post)
+    r = c.post("/api/explain", json={"result": RESULT})
+    assert r.status_code == 200 and r.json()["model"] == "second"

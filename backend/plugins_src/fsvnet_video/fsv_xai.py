@@ -244,7 +244,7 @@ def _area(box) -> float:
 
 
 def region_occlusion(model, small: np.ndarray, normalise, base_margin: float,
-                     cams: Optional[np.ndarray] = None) -> dict:
+                     cams: Optional[np.ndarray] = None, on_step=None) -> dict:
     """small: (T, 224, 224, 3) uint8 crops.
 
     Blurring *any* area removes fine detail, and fine detail is most of what a
@@ -273,6 +273,8 @@ def region_occlusion(model, small: np.ndarray, normalise, base_margin: float,
             clips = torch.cat([normalise(v)[None] for v in variants[k:k + 2]], 0)
             logits, _ = model(clips, lmf=None)
             margins.extend(_margin(logits).tolist())
+            if on_step:
+                on_step(len(margins), len(variants))
 
     face_area = _area(FACE_BOX)
     for r, m in zip(rows, margins):

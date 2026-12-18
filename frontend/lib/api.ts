@@ -14,22 +14,57 @@ export type AnalyzeError = {
   message: string;
   media_type?: string;
 };
-export type AnalyzeResult = AnalyzeSuccess | AnalyzeError;
+export type ModelRun = {
+  id: string;
+  name: string;
+  is_default: boolean;
+  seconds: number;
+  decision?: AnalyzeSuccess["decision"];
+  score?: number;
+  p_fake?: number | null;
+  explanation?: string;
+  error?: string;
+};
+export type Fusion = {
+  decision: AnalyzeSuccess["decision"];
+  score: number;              // share of answering models that back the decision
+  p_fake: number | null;      // median across models; shown, never used to decide
+  votes: Partial<Record<AnalyzeSuccess["decision"], number>>;
+  answered: number;
+  total: number;
+  explanation: string;
+};
+/** /api/analyze-all: every enabled model for the media type, then a majority vote. */
+export type AnalyzeAll = {
+  mode: "all";
+  media_type: string;
+  models: ModelRun[];
+  fusion: Fusion;
+  primary: AnalyzeSuccess | null;   // the default model's full result, for the evidence tabs
+};
+export type AnalyzeResult = AnalyzeSuccess | AnalyzeAll | AnalyzeError;
 
 export function isError(r: AnalyzeResult): r is AnalyzeError {
   return (r as AnalyzeError).error !== undefined;
 }
 
-export async function analyze(file: File, jobId?: string): Promise<AnalyzeResult> {
+export function isAll(r: AnalyzeResult): r is AnalyzeAll {
+  return (r as AnalyzeAll).mode === "all";
+}
+
+async function postFile(path: string, file: File, jobId?: string): Promise<AnalyzeResult> {
   const fd = new FormData();
   fd.append("file", file);
   if (jobId) fd.append("job_id", jobId);
-  const res = await fetch(`${API_BASE}/api/analyze`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     body: fd,
   });
   return res.json();
 }
+
+export const analyze = (file: File, jobId?: string) => postFile("/api/analyze", file, jobId);
+export const analyzeAll = (file: File, jobId?: string) => postFile("/api/analyze-all", file, jobId);
 
 export type ModelInfo = {
   id: string;

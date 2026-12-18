@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .ai_explain import AIUnavailable, explain
 from . import cloud_sync
-from .analyze import analyze_file
+from .analyze import analyze_all, analyze_file
 from .app_settings import MAX_WATERMARK, load_settings, save_settings
 from .research import figure_path, load_research
 from .config import settings
@@ -82,6 +82,16 @@ def _job_progress(job_id: str, fraction, message: str) -> None:
 
 @app.post("/api/analyze")
 async def analyze(file: UploadFile = File(...), job_id: str | None = Form(default=None)):
+    return await _analyze(analyze_file, file, job_id)
+
+
+@app.post("/api/analyze-all")
+async def analyze_every_model(file: UploadFile = File(...), job_id: str | None = Form(default=None)):
+    """Every enabled model for the file's media type, then a majority-vote fusion."""
+    return await _analyze(analyze_all, file, job_id)
+
+
+async def _analyze(fn, file: UploadFile, job_id: str | None):
     if not job_id or not JOB_ID.match(job_id):
         job_id = uuid.uuid4().hex
     suffix = Path(file.filename or "").suffix
@@ -93,7 +103,7 @@ async def analyze(file: UploadFile = File(...), job_id: str | None = Form(defaul
     try:
         # off the event loop, so /api/progress keeps answering while a video runs
         result = await run_in_threadpool(
-            analyze_file, tmp_path, file.filename or "", registry(),
+            fn, tmp_path, file.filename or "", registry(),
             plugin_env=settings.plugin_env(),
             on_progress=lambda f, m: _job_progress(job_id, f, m))
     except Exception as e:                      # never leak a traceback to the UI
@@ -101,7 +111,8 @@ async def analyze(file: UploadFile = File(...), job_id: str | None = Form(defaul
                   "message": f"analysis failed: {type(e).__name__}: {e}"}
     finally:
         tmp_path.unlink(missing_ok=True)
-    outcome = result.get("decision") or f"error {result.get('error')}"
+    outcome = (result.get("decision") or result.get("fusion", {}).get("decision")
+               or f"error {result.get('error')}: {str(result.get('message', ''))[:500]}")
     _job_progress(job_id, 1.0, f"Finished: {outcome}")
     with JOBS_LOCK:
         if job_id in JOBS:

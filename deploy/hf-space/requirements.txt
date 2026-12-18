@@ -16,3 +16,5 @@ scikit-image==0.26.0
 scikit-learn==1.5.2
 joblib==1.6.0
 soundfile==0.14.0
+xgboost==3.3.0
+lightgbm==4.6.0
