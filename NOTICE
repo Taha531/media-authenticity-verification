@@ -1,0 +1,35 @@
+Media Authenticity Verification
+Copyright (c) 2026 Taha Hussain
+
+The platform in this repository -- backend, frontend, plugin architecture,
+runner, registry, explainability panels and reporting -- is licensed under the
+MIT License (see LICENSE).
+
+================================================================================
+THIRD-PARTY COMPONENTS
+================================================================================
+
+This application wraps detection models it does not own. They are NOT
+redistributed in this repository and are NOT covered by LICENSE. Each remains
+under its own terms and must be obtained from its source.
+
+--------------------------------------------------------------------------------
+FSV-Net / DFE  --  video face-swap detector
+--------------------------------------------------------------------------------
+Copyright (c) 2026 Surya Satvik
+MIT License
+https://github.com/SuryaSatvik/Deepfake-Detection
+
+The FSV-Net architecture and the CFX explanation layer are the work of
+Surya Satvik. Contributions by Taha Hussain to FSV-Net itself are limited to
+confidence calibration, selective prediction, and a video robustness
+fine-tuning script.
+
+This repository vendors that project in place at ./Deepfake-Detection/ (git
+ignored) and wraps it as an installable plugin. Obtain it from the URL above.
+
+--------------------------------------------------------------------------------
+AASIST  --  audio anti-spoofing
+--------------------------------------------------------------------------------
+Published model, used under its authors' terms. Weights are not redistributed
+here and are installed at runtime through the admin panel.
